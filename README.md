@@ -26,9 +26,18 @@ accuracy/latency benchmark comparing a laptop CPU with a cloud GPU (T4).
 Requires CMake >= 3.24, Ninja and a C++17 compiler (MSVC 2022+ or GCC 11+).
 
 ```sh
-cmake --preset linux-dev        # or windows-dev (from a Developer PowerShell)
+cmake --preset linux-dev        # or windows-dev (from an x64 developer shell, see below)
 cmake --build --preset linux-dev
 ctest --preset linux-dev
+```
+
+On Windows the build needs the **64-bit** MSVC environment. The default "Developer PowerShell"
+is 32-bit; use the "x64 Native Tools Command Prompt", or in any PowerShell:
+
+```powershell
+$vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
 ```
 
 ## Python
