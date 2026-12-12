@@ -1,0 +1,13 @@
+.git/
+.venv/
+build/
+out/
+data/
+runs/
+**/__pycache__/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+*.onnx
+*.engine
+*.pt

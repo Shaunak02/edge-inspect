@@ -1,0 +1,19 @@
+# CPU build of edge-inspect: configures, builds and runs the C++ tests.
+# Build from the repository root:
+#   docker build -f docker/Dockerfile.cpu -t edge-inspect:cpu .
+FROM ubuntu:24.04
+
+ARG DEBIAN_FRONTEND=noninteractive
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      build-essential cmake ninja-build ca-certificates git \
+ && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+COPY . .
+
+RUN cmake --preset linux-dev -DEDGE_WARNINGS_AS_ERRORS=ON \
+ && cmake --build --preset linux-dev \
+ && ctest --preset linux-dev
+
+CMD ["ctest", "--preset", "linux-dev"]
