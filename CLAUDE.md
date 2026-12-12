@@ -13,6 +13,7 @@ Goal: show ML + modern C++ + deployment engineering for CV/ML jobs in Germany. L
 - Boilerplate (CMake, CI, Dockerfiles, scripts, test scaffolding) you may write directly.
 - Keep changes small: one milestone step per session, ending with passing tests and a commit.
 - Record non-obvious decisions in docs/decisions.md.
+- Do not add Co-Authored-By trailers (or any AI attribution) to commits or PR descriptions.
 
 ## Environment
 - Local machine: Windows 10, native (no WSL, no Docker). Shell: PowerShell / Git Bash.
