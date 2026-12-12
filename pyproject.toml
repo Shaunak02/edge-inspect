@@ -48,5 +48,5 @@ select = [
 [tool.mypy]
 python_version = "3.11"
 strict = true
-files = ["python/edge_inspect", "python/tests"]
+files = ["python/edge_inspect", "python/tests", "scripts"]
 mypy_path = "python"
