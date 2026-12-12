@@ -1,0 +1,31 @@
+# Data and training outputs (NEU-DET must never be committed)
+data/
+runs/
+
+# Model artefacts
+*.onnx
+*.engine
+*.plan
+*.pt
+
+# Build trees
+build/
+out/
+CMakeUserPresets.json
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+
+# Editors / OS
+.vs/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
