@@ -1,5 +1,8 @@
 # edge-inspect
 
+[![CI](https://github.com/Shaunak02/edge-inspect/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Shaunak02/edge-inspect/actions/workflows/ci.yml)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
+
 Steel surface defect detection, from training to a multi-backend C++ inference engine.
 
 A YOLO detector trained on the NEU-DET steel defect dataset (6 classes: crazing, inclusion, patches,
@@ -7,14 +10,14 @@ pitted surface, rolled-in scale, scratches) is exported to ONNX and served by a 
 interchangeable backends (ONNX Runtime, OpenVINO, TensorRT). The project publishes an
 accuracy/latency benchmark comparing a laptop CPU with a cloud GPU (T4).
 
-> Status: early development (milestone M0, repository and tooling).
+> Status: early development (milestone M1, data preparation and training).
 
 ## Milestones
 
 | | Milestone | Status |
 |---|---|---|
-| M0 | Repository skeleton, build, tests, CI | in progress |
-| M1 | Data preparation and training (Colab) | |
+| M0 | Repository skeleton, build, tests, CI | done |
+| M1 | Data preparation and training (Colab) | in progress |
 | M2 | ONNX export and Python/ONNX parity check | |
 | M3 | C++ inference engine with ONNX Runtime (CPU) | |
 | M4 | OpenVINO (CPU) and ONNX Runtime CUDA / TensorRT FP16/INT8 (T4) | |
