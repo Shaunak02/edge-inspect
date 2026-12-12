@@ -1,0 +1,19 @@
+---
+Language: Cpp
+BasedOnStyle: Google
+ColumnLimit: 100
+Standard: c++17
+DerivePointerAlignment: false
+PointerAlignment: Left
+IncludeBlocks: Regroup
+IncludeCategories:
+  # 1. Project headers
+  - Regex: '^"edge_inspect/'
+    Priority: 1
+  # 2. Third-party headers in angle brackets that contain a slash or dot (gtest/gtest.h, opencv2/...)
+  - Regex: '^<.*[./]'
+    Priority: 2
+  # 3. C++ standard library
+  - Regex: '^<[a-z_]+>'
+    Priority: 3
+...
