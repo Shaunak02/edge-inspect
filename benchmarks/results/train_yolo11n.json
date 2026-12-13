@@ -1,0 +1,71 @@
+{
+  "model": "yolo11n",
+  "split": "test",
+  "imgsz": 256,
+  "val_conf": 0.001,
+  "val_iou": 0.7,
+  "overall": {
+    "mAP50": 0.7751,
+    "mAP50-95": 0.4609,
+    "precision": 0.7154,
+    "recall": 0.7548
+  },
+  "per_class": {
+    "crazing": {
+      "mAP50": 0.4701,
+      "mAP50-95": 0.1827,
+      "precision": 0.5518,
+      "recall": 0.4848
+    },
+    "inclusion": {
+      "mAP50": 0.8711,
+      "mAP50-95": 0.4728,
+      "precision": 0.8031,
+      "recall": 0.7856
+    },
+    "patches": {
+      "mAP50": 0.9181,
+      "mAP50-95": 0.6221,
+      "precision": 0.7924,
+      "recall": 0.9244
+    },
+    "pitted_surface": {
+      "mAP50": 0.892,
+      "mAP50-95": 0.6171,
+      "precision": 0.784,
+      "recall": 0.8333
+    },
+    "rolled-in_scale": {
+      "mAP50": 0.5309,
+      "mAP50-95": 0.2541,
+      "precision": 0.5238,
+      "recall": 0.5556
+    },
+    "scratches": {
+      "mAP50": 0.9684,
+      "mAP50-95": 0.6162,
+      "precision": 0.8375,
+      "recall": 0.9451
+    }
+  },
+  "speed_ms_per_image": {
+    "preprocess": 0.2376,
+    "inference": 1.3863,
+    "loss": 0.0004,
+    "postprocess": 0.7548
+  },
+  "weights": {
+    "file": "best.pt",
+    "sha256": "ee9e69d457e9a3b7fa97698f819c694f36ecb6b1d01ca4bfc43d7b683a608e58"
+  },
+  "splits_sha256": "da4c95704d5c2d61204e684859b5b0b9df47ad4ef84c3e185c406463e4380052",
+  "git_commit": "edef58724793d622b8fec21b09ed3a787d5b1d6d-dirty",
+  "environment": {
+    "ultralytics": "8.4.236",
+    "torch": "2.14.1+cu130",
+    "cuda": "13.0",
+    "device": "Tesla T4",
+    "python": "3.13.18"
+  },
+  "created_utc": "2026-12-13T14:49:33+00:00"
+}

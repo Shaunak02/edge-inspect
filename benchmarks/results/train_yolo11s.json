@@ -1,0 +1,71 @@
+{
+  "model": "yolo11s",
+  "split": "test",
+  "imgsz": 256,
+  "val_conf": 0.001,
+  "val_iou": 0.7,
+  "overall": {
+    "mAP50": 0.7786,
+    "mAP50-95": 0.4534,
+    "precision": 0.7426,
+    "recall": 0.7326
+  },
+  "per_class": {
+    "crazing": {
+      "mAP50": 0.5032,
+      "mAP50-95": 0.1863,
+      "precision": 0.6008,
+      "recall": 0.4242
+    },
+    "inclusion": {
+      "mAP50": 0.8573,
+      "mAP50-95": 0.4608,
+      "precision": 0.7748,
+      "recall": 0.7888
+    },
+    "patches": {
+      "mAP50": 0.9145,
+      "mAP50-95": 0.5907,
+      "precision": 0.8433,
+      "recall": 0.8739
+    },
+    "pitted_surface": {
+      "mAP50": 0.903,
+      "mAP50-95": 0.5874,
+      "precision": 0.8506,
+      "recall": 0.8333
+    },
+    "rolled-in_scale": {
+      "mAP50": 0.548,
+      "mAP50-95": 0.2625,
+      "precision": 0.5736,
+      "recall": 0.53
+    },
+    "scratches": {
+      "mAP50": 0.9455,
+      "mAP50-95": 0.6327,
+      "precision": 0.8123,
+      "recall": 0.9451
+    }
+  },
+  "speed_ms_per_image": {
+    "preprocess": 0.2515,
+    "inference": 2.1683,
+    "loss": 0.0004,
+    "postprocess": 0.9495
+  },
+  "weights": {
+    "file": "best.pt",
+    "sha256": "af87da276b67abe92e5c96a8ae4a5ee1db043ce3588fc37a9bd61f83a15cb469"
+  },
+  "splits_sha256": "da4c95704d5c2d61204e684859b5b0b9df47ad4ef84c3e185c406463e4380052",
+  "git_commit": "edef58724793d622b8fec21b09ed3a787d5b1d6d-dirty",
+  "environment": {
+    "ultralytics": "8.4.236",
+    "torch": "2.14.1+cu130",
+    "cuda": "13.0",
+    "device": "Tesla T4",
+    "python": "3.13.18"
+  },
+  "created_utc": "2026-12-13T14:49:42+00:00"
+}

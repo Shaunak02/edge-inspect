@@ -79,3 +79,21 @@ Non-obvious choices, newest last. Format: date, decision, why.
 - **Result JSONs are committed by hand** (downloaded from Drive): the notebook has no push access to
   the repo, which keeps tokens out of Colab.
 - **Notebook outputs are stripped by `nbstripout`** (pre-commit), so no Drive paths or logs enter git.
+
+## 2026-12-13 (M1c: training results)
+
+- **Results** (test split, 270 images / 652 boxes): YOLO11n mAP50 0.775 / mAP50-95 0.461; YOLO11s
+  0.779 / 0.453. In line with published NEU-DET results (~0.75-0.80 mAP50). Weak classes are
+  crazing (~0.47-0.50) and rolled-in scale (~0.53-0.55): low-contrast textures with fuzzy extents,
+  where box boundaries are ambiguous even for annotators (hence also the low mAP50-95).
+- **YOLO11n is the model to deploy (M2-M5).** The s model (3.6x the parameters) gains +0.004 mAP50
+  and loses 0.008 mAP50-95: within noise for a 270-image test set. More capacity does not help with
+  1,260 training images; latency and CPU deployment favour n. YOLO11s stays as a GPU comparison point.
+- **Result JSONs record `edef587-dirty`.** Cause: the notebook ran prepare with the default
+  `--figures-dir docs/images`, rewriting the two committed chart PNGs (Colab's matplotlib renders
+  them byte-differently). The code that trained and evaluated was exactly `edef587`; the split hash
+  matches the committed lists. Fixed: the notebook now writes charts to Drive. The JSONs are kept
+  as produced rather than edited by hand.
+- **Colab now runs Python 3.13 and torch 2.14 + CUDA 13.0** (not 3.12 as assumed in M0). Fine for
+  `requires-python >= 3.11`; relevant in M4: ONNX Runtime CUDA EP and TensorRT builds must match
+  CUDA 13 on Colab.

@@ -10,19 +10,32 @@ pitted surface, rolled-in scale, scratches) is exported to ONNX and served by a 
 interchangeable backends (ONNX Runtime, OpenVINO, TensorRT). The project publishes an
 accuracy/latency benchmark comparing a laptop CPU with a cloud GPU (T4).
 
-> Status: early development (milestone M1, data preparation and training).
+> Status: early development (milestone M2, ONNX export and parity check).
 
 ## Milestones
 
 | | Milestone | Status |
 |---|---|---|
 | M0 | Repository skeleton, build, tests, CI | done |
-| M1 | Data preparation and training (Colab) | in progress |
-| M2 | ONNX export and Python/ONNX parity check | |
+| M1 | Data preparation and training (Colab) | done |
+| M2 | ONNX export and Python/ONNX parity check | in progress |
 | M3 | C++ inference engine with ONNX Runtime (CPU) | |
 | M4 | OpenVINO (CPU) and ONNX Runtime CUDA / TensorRT FP16/INT8 (T4) | |
 | M5 | Threaded pipeline and benchmark | |
 | M6 | README, demo GIF, release v0.1 | |
+
+## Results so far
+
+Held-out **test split** (270 images, 652 boxes), `imgsz=256`, PyTorch on a T4 (Ultralytics 8.4.236).
+Full per-class numbers and provenance: [benchmarks/results/](benchmarks/results/).
+
+| Model | Params | mAP50 | mAP50-95 | weakest classes (mAP50) |
+|---|---|---|---|---|
+| YOLO11n | 2.6 M | 0.775 | 0.461 | crazing 0.47, rolled-in scale 0.53 |
+| YOLO11s | 9.4 M | 0.779 | 0.453 | crazing 0.50, rolled-in scale 0.55 |
+
+YOLO11s is not meaningfully better than YOLO11n on this small dataset, so **YOLO11n is the model
+deployed** in the C++ engine. Latency on CPU and GPU backends follows in M4/M5.
 
 ## Build (C++)
 
