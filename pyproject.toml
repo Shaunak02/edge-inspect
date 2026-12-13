@@ -24,6 +24,11 @@ dev = [
   "pre-commit>=4.0",
   "types-PyYAML",
 ]
+# GPU training (Colab/Kaggle). Pinned: training results are recorded with this exact version.
+# torch comes from the environment (Colab ships a CUDA build); ultralytics only requires torch>=1.8.
+train = [
+  "ultralytics==8.4.236",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["python/edge_inspect"]

@@ -59,3 +59,23 @@ Non-obvious choices, newest last. Format: date, decision, why.
   `(xmin + xmax) / 2`). Matches the validator's [0, W] range and YOLO's continuous coordinates; the
   VOC devkit's 1-based inclusive indices differ by < 1 px on 200 px images. `voc_to_yolo` raises on
   contract violations instead of clamping (validation must run first).
+
+## 2026-12-13 (M1b: training and evaluation tooling)
+
+- **`ultralytics==8.4.236` pinned in a `[train]` extra.** Results JSONs record the exact version;
+  torch is not pinned because Colab/Kaggle ship their own CUDA build (ultralytics needs >= 1.8).
+  CI never installs `[train]`; evaluate.py imports ultralytics lazily.
+- **Fine-tune COCO-pretrained YOLO11n/s**, 150 epochs, patience 50, batch 64, seed 42,
+  `deterministic=True`. 1,260 training images are too few to train from scratch.
+- **Runs live in Google Drive with a `DONE` marker.** Colab disconnects; re-running the notebook
+  resumes from `last.pt`. Ultralytics raises when resuming a finished run, so the notebook writes
+  `DONE` after a run completes and skips it next time.
+- **Evaluation on the test split with conf 0.001 / IoU 0.7** (Ultralytics' val defaults, passed
+  explicitly and recorded in the JSON). The JSON also stores weights SHA-256, split-list SHA-256,
+  git commit (`-dirty` if uncommitted changes), library versions and GPU, so every number can be
+  traced to its inputs. Per-class values are `null` for classes absent from the split.
+- **evaluate.py refuses weights whose class names are not NEU-DET's** (found in a smoke test: COCO
+  weights produced a plausible-looking all-zero report instead of an error).
+- **Result JSONs are committed by hand** (downloaded from Drive): the notebook has no push access to
+  the repo, which keeps tokens out of Colab.
+- **Notebook outputs are stripped by `nbstripout`** (pre-commit), so no Drive paths or logs enter git.
