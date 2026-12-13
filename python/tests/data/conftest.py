@@ -7,7 +7,6 @@ import pytest
 from PIL import Image
 
 from edge_inspect.data.classes import CLASS_NAMES
-from edge_inspect.data.voc import VocBox, voc_to_yolo
 
 ObjectSpec = tuple[str, tuple[float, float, float, float]]  # (class name, (xmin, ymin, xmax, ymax))
 GOOD_BOX = (20.0, 30.0, 120.0, 150.0)
@@ -67,18 +66,3 @@ def make_dataset(make_sample: Callable[..., Path]) -> Callable[[int], Path]:
         return root
 
     return _make
-
-
-def _voc_to_yolo_implemented() -> bool:
-    try:
-        voc_to_yolo(VocBox(10, 10, 20, 20), 200, 200)
-    except NotImplementedError:
-        return False
-    return True
-
-
-@pytest.fixture
-def requires_voc_to_yolo() -> None:
-    """Skip tests that write labels until the owner has implemented voc_to_yolo()."""
-    if not _voc_to_yolo_implemented():
-        pytest.skip("voc_to_yolo() not implemented yet (owner's task)")

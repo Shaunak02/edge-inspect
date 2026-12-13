@@ -106,22 +106,37 @@ def parse_voc_xml(path: Path) -> VocAnnotation:
 def voc_to_yolo(box: VocBox, img_w: int, img_h: int) -> YoloBox:
     """Convert a Pascal VOC pixel box to a normalised YOLO box.
 
-    TODO(owner): implement this function and its test (python/tests/data/test_voc_to_yolo.py).
+    Convention: coordinates are continuous pixel-edge positions, 0-based, xmax/ymax exclusive.
+    So the box spans [xmin, xmax) and its width is `xmax - xmin` (no +1), and its centre is
+    `(xmin + xmax) / 2`. A box covering the whole image is (0, 0, W, H) -> (0.5, 0.5, 1, 1).
+    Why: it is the same convention validate.py uses (valid range [0, W], clipping to it), the one
+    YOLO and our C++ decoder use (continuous coordinates), and it maps the valid input range
+    exactly onto [0, 1]. The original VOC devkit uses 1-based inclusive indices; on 200 px
+    NEU-DET images the difference is < 1 px (< 0.5 %), far below annotation noise.
 
     Args:
-        box: corners in pixels as stored in the VOC XML. Validation guarantees
-            0 <= xmin < xmax <= img_w and 0 <= ymin < ymax <= img_h (slight overflows are clipped).
+        box: corners in pixels as stored in the VOC XML, already validated/clipped so that
+            0 <= xmin < xmax <= img_w and 0 <= ymin < ymax <= img_h.
         img_w: real image width in pixels (from the image file, not from the XML <size>).
         img_h: real image height in pixels.
 
     Returns:
-        YoloBox(x_center, y_center, width, height), each divided by the image width/height,
-        so every value lies in [0, 1].
+        YoloBox(x_center, y_center, width, height); x values divided by img_w, y values by img_h.
+        Every value lies in [0, 1] (exactly: for 0 <= a <= W, IEEE division gives a / W <= 1),
+        so no clamping is needed.
 
-    Decide, document here, and pin down in your test:
-        - Are VOC coordinates 0- or 1-based, and is xmax inclusive?
-          (Is the box width `xmax - xmin` or `xmax - xmin + 1`?)
-        - What happens if the arithmetic yields a value slightly outside [0, 1]?
-        - What happens if img_w or img_h is not positive?
+    Raises:
+        ValueError: if the image size is not positive or the box violates the contract above.
+            No silent clamping: a bad box here means validation was skipped, which is a bug.
     """
-    raise NotImplementedError("voc_to_yolo() is the owner's task, see its docstring")
+    if img_w <= 0 or img_h <= 0:
+        raise ValueError(f"image size must be positive, got {img_w}x{img_h}")
+    if not (0 <= box.xmin < box.xmax <= img_w and 0 <= box.ymin < box.ymax <= img_h):
+        raise ValueError(f"box {box} is degenerate or outside the {img_w}x{img_h} image")
+
+    return YoloBox(
+        x_center=(box.xmin + box.xmax) / 2 / img_w,
+        y_center=(box.ymin + box.ymax) / 2 / img_h,
+        width=(box.xmax - box.xmin) / img_w,
+        height=(box.ymax - box.ymin) / img_h,
+    )

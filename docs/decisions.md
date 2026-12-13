@@ -55,3 +55,7 @@ Non-obvious choices, newest last. Format: date, decision, why.
   checks (manual check for zip, `filter="data"` for tar).
 - **`.gitignore` patterns anchored to the root** (`/data/`, not `data/`): the unanchored pattern also
   ignored `python/edge_inspect/data/`.
+- **VOC box convention: 0-based pixel edges, xmax exclusive** (width = `xmax - xmin`, centre =
+  `(xmin + xmax) / 2`). Matches the validator's [0, W] range and YOLO's continuous coordinates; the
+  VOC devkit's 1-based inclusive indices differ by < 1 px on 200 px images. `voc_to_yolo` raises on
+  contract violations instead of clamping (validation must run first).

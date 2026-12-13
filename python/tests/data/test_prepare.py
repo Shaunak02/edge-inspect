@@ -70,8 +70,7 @@ def test_without_lists_and_without_make_split_exits_1(
     assert run(make_dataset(2), tmp_path) == 1
 
 
-# ---- full runs (need the owner's voc_to_yolo) ----------------------------------------------------
-@pytest.mark.usefixtures("requires_voc_to_yolo")
+# ---- full runs ----------------------------------------------------------------------------
 def test_full_run_from_zip_then_reuse_lists(
     make_dataset: Callable[[int], Path], tmp_path: Path
 ) -> None:
@@ -95,7 +94,6 @@ def test_full_run_from_zip_then_reuse_lists(
     assert (tmp_path / "splits" / "train.txt").read_text() == lists_before
 
 
-@pytest.mark.usefixtures("requires_voc_to_yolo")
 def test_lists_not_matching_dataset_exit_1(
     make_dataset: Callable[[int], Path], make_sample: Callable[..., Path], tmp_path: Path
 ) -> None:
