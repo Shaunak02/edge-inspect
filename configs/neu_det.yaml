@@ -1,0 +1,18 @@
+# Ultralytics dataset config for NEU-DET.
+# edge_inspect.data.prepare copies this file into the output folder (data/neu_det/neu_det.yaml);
+# train with that copy.
+# No `path:` key on purpose: without it Ultralytics resolves train/val/test relative to the folder
+# containing this yaml. A relative `path:` would be resolved against Ultralytics' own datasets_dir.
+# The class order must match python/edge_inspect/data/classes.py (checked by a test).
+
+train: images/train
+val: images/val
+test: images/test
+
+names:
+  0: crazing
+  1: inclusion
+  2: patches
+  3: pitted_surface
+  4: rolled-in_scale
+  5: scratches

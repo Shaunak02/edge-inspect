@@ -54,7 +54,14 @@ pytest
 
 ## Data
 
-The NEU-DET images are not part of this repository. A download/convert script will be added in M1.
+The NEU-DET images are not part of this repository. Download the dataset yourself (e.g. the Kaggle
+"NEU surface defect database" zip), then convert it to YOLO format:
+
+```sh
+python -m edge_inspect.data.prepare --src path/to/neu-det.zip --out data/neu_det
+```
+
+The train/val/test split is fixed by the committed lists in `configs/splits/`.
 
 ## Licence
 

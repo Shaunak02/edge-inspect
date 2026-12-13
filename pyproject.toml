@@ -9,7 +9,12 @@ description = "Steel defect detection: training, ONNX export and evaluation tool
 readme = "README.md"
 license = "AGPL-3.0-only"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+  "numpy>=1.26",
+  "pillow>=10.4",
+  "pyyaml>=6.0",
+  "matplotlib>=3.8",
+]
 
 [project.optional-dependencies]
 dev = [
@@ -17,6 +22,7 @@ dev = [
   "mypy>=1.13",
   "pytest>=8.3",
   "pre-commit>=4.0",
+  "types-PyYAML",
 ]
 
 [tool.hatch.build.targets.wheel]

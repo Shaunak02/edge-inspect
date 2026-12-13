@@ -27,3 +27,31 @@ Non-obvious choices, newest last. Format: date, decision, why.
 - **`check_env.py` never fails.** The local GTX 1050 (driver 442, CUDA 10.2) cannot run cu126 PyTorch
   wheels; "no GPU" is the expected local result. The script is meant for Colab/Kaggle T4 sessions.
 - **Dockerfile is built in CI only** (no Docker on the dev machine).
+
+## 2026-12-13 (M1a: data preparation)
+
+- **Model: YOLO11 (n and s), not YOLO26.** YOLO26 is NMS-free (end-to-end output). YOLO11 outputs
+  raw candidates `[1, 4+nc, N]`, so decoding and NMS are done in our C++ engine (M3), which is a core
+  part of what this project demonstrates. Ultralytics is AGPL-3.0, same as this project.
+- **Image size 256.** NEU-DET images are 200x200; 256 is the next multiple of 32 (the YOLO stride),
+  so nothing is downscaled and CPU latency stays low.
+- **Own 70/15/15 split, stratified by class, seed 42; the Kaggle train/validation split is ignored.**
+  We need a held-out test split for the published numbers. NEU-DET has one defect class per image,
+  so the stratum is the image's (majority) class from the XML, not the file name.
+  300 images/class -> 210/45/45.
+- **Committed split lists (`configs/splits/*.txt`) are the source of truth.** The split algorithm
+  runs only with `prepare --make-split`; otherwise prepare fails if the dataset does not match the
+  lists. This makes the split immune to RNG, filesystem-order or code changes.
+- **No `path:` in `configs/neu_det.yaml`.** Ultralytics resolves a relative `path:` against its
+  global datasets_dir; without it, paths are relative to the yaml. prepare copies the yaml into the
+  output folder.
+- **Validation: hard errors vs warnings.** Boxes overflowing the image by <= 2 px are clipped with a
+  warning (NEU-DET has known off-by-one boxes); larger overflows are errors. The real image size
+  (read with Pillow) wins over the XML `<size>`. Files are paired by stem, recursively, so any
+  folder layout works.
+- **Preview grid is gitignored** (`docs/images/preview_*.png`): it contains NEU-DET pixels. Count and
+  box-size charts contain no pixels and are committed.
+- **No .rar support** (would need a non-stdlib dependency); zip/tar are extracted with path-traversal
+  checks (manual check for zip, `filter="data"` for tar).
+- **`.gitignore` patterns anchored to the root** (`/data/`, not `data/`): the unanchored pattern also
+  ignored `python/edge_inspect/data/`.
