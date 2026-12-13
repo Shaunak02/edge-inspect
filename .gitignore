@@ -2,7 +2,8 @@
 /data/
 /runs/
 
-# Model artefacts
+# Model artefacts (weights and exports must never be committed)
+/models/
 *.onnx
 *.engine
 *.plan

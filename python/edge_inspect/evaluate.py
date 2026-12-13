@@ -1,7 +1,9 @@
-"""Evaluate a trained YOLO model on the held-out test split and write a JSON result file.
+"""Evaluate a trained YOLO model on the val or test split and write a JSON result file.
 
-    python -m edge_inspect.evaluate --weights runs/.../best.pt --model-name yolo11n \
-        [--data data/neu_det/neu_det.yaml] [--imgsz 256] [--out <json>]
+    python -m edge_inspect.evaluate --weights models/yolo11n.pt --model-name yolo11n \
+        [--split val|test] [--data data/neu_det/neu_det.yaml] [--imgsz 256] [--out <json>]
+
+Model selection uses the val split; the test split is reported once for the chosen model.
 
 Reports mAP50 and mAP50-95 (plus precision/recall), overall and per class, together with what is
 needed to reproduce the numbers: ultralytics/torch versions, GPU, git commit, split-list hash,
@@ -130,9 +132,16 @@ def git_commit() -> str | None:
     return f"{commit}-dirty" if dirty else commit
 
 
+def default_output(model_name: str, split: str) -> Path:
+    """benchmarks/results/train_<model>.json for test (M1 names), train_<model>_val.json for val."""
+    suffix = "" if split == "test" else f"_{split}"
+    return Path("benchmarks/results") / f"train_{model_name}{suffix}.json"
+
+
 def build_report(
     *,
     model_name: str,
+    split: str,
     metrics: Mapping[str, Any],
     imgsz: int,
     weights: Path,
@@ -142,7 +151,7 @@ def build_report(
 ) -> dict[str, Any]:
     return {
         "model": model_name,
-        "split": "test",
+        "split": split,
         "imgsz": imgsz,
         "val_conf": VAL_CONF,
         "val_iou": VAL_IOU,
@@ -164,17 +173,21 @@ def write_report(report: Mapping[str, Any], path: Path) -> None:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="python -m edge_inspect.evaluate",
-        description="Evaluate a YOLO model on the NEU-DET test split.",
+        description="Evaluate a YOLO model on a NEU-DET split (val or test).",
     )
     p.add_argument("--weights", type=Path, required=True, help="trained weights (best.pt)")
     p.add_argument("--model-name", required=True, help="e.g. yolo11n; used in the output name")
+    p.add_argument("--split", choices=("val", "test"), default="test", help="val: model selection")
     p.add_argument("--data", type=Path, default=Path("data/neu_det/neu_det.yaml"))
     p.add_argument("--imgsz", type=int, default=256)
     p.add_argument("--batch", type=int, default=32)
     p.add_argument("--device", default=None, help="e.g. 0 or cpu (default: auto)")
     p.add_argument("--splits-dir", type=Path, default=Path("configs/splits"))
     p.add_argument(
-        "--out", type=Path, default=None, help="default: benchmarks/results/train_<model>.json"
+        "--out",
+        type=Path,
+        default=None,
+        help="default: benchmarks/results/train_<model>[_val].json",
     )
     return p
 
@@ -186,9 +199,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"error: {flag} {path} not found", file=sys.stderr)
             return 2
     try:
-        import torch  # type: ignore[import-not-found, unused-ignore]
-        import ultralytics  # type: ignore[import-not-found, unused-ignore]
-        from ultralytics import YOLO  # type: ignore[import-not-found, unused-ignore]
+        import torch
+        import ultralytics
+        from ultralytics import YOLO
     except ImportError:
         print('error: ultralytics not installed; pip install -e ".[train]"', file=sys.stderr)
         return 2
@@ -200,7 +213,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     results = model.val(
         data=str(args.data),
-        split="test",
+        split=args.split,
         imgsz=args.imgsz,
         batch=args.batch,
         device=args.device,
@@ -208,7 +221,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         iou=VAL_IOU,
         plots=False,
         project="runs/eval",
-        name=args.model_name,
+        name=f"{args.model_name}_{args.split}",
         exist_ok=True,
     )
 
@@ -222,6 +235,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     }
     report = build_report(
         model_name=args.model_name,
+        split=args.split,
         metrics=metrics_to_dict(results.box),
         imgsz=args.imgsz,
         weights=args.weights,
@@ -229,10 +243,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         environment=environment,
         speed_ms=results.speed,
     )
-    out: Path = args.out or Path("benchmarks/results") / f"train_{args.model_name}.json"
+    out: Path = args.out or default_output(args.model_name, args.split)
     write_report(report, out)
     overall = report["overall"]
-    print(f"{args.model_name}: mAP50 {overall['mAP50']}, mAP50-95 {overall['mAP50-95']} -> {out}")
+    print(
+        f"{args.model_name} ({args.split}): mAP50 {overall['mAP50']}, "
+        f"mAP50-95 {overall['mAP50-95']} -> {out}"
+    )
     return 0
 
 

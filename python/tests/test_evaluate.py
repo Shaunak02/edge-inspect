@@ -12,6 +12,7 @@ from edge_inspect.data.classes import CLASS_NAMES
 from edge_inspect.evaluate import (
     build_report,
     check_model_classes,
+    default_output,
     main,
     metrics_to_dict,
     splits_fingerprint,
@@ -78,6 +79,7 @@ def test_report_roundtrips_as_json(tmp_path: Path, splits_dir: Path) -> None:
     weights.write_bytes(b"fake weights")
     report = build_report(
         model_name="yolo11n",
+        split="test",
         metrics=metrics_to_dict(FakeBox()),
         imgsz=256,
         weights=weights,
@@ -95,6 +97,16 @@ def test_report_roundtrips_as_json(tmp_path: Path, splits_dir: Path) -> None:
     assert len(loaded["weights"]["sha256"]) == 64
     assert loaded["speed_ms_per_image"] == {"inference": 1.2346}
     assert b"\r\n" not in out.read_bytes()
+
+
+def test_default_output_keeps_m1_name_for_test_and_suffixes_val() -> None:
+    assert default_output("yolo11n", "test") == Path("benchmarks/results/train_yolo11n.json")
+    assert default_output("yolo11s", "val") == Path("benchmarks/results/train_yolo11s_val.json")
+
+
+def test_main_rejects_unknown_split() -> None:
+    with pytest.raises(SystemExit):
+        main(["--weights", "w.pt", "--model-name", "x", "--split", "train"])
 
 
 def test_main_missing_weights_is_usage_error(tmp_path: Path) -> None:
