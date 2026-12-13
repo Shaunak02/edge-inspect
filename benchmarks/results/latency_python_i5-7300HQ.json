@@ -1,0 +1,104 @@
+{
+  "label": "i5-7300HQ",
+  "cpu": "Intel(R) Core(TM) i5-7300HQ CPU @ 2.50GHz",
+  "logical_cpus": 4,
+  "os": "Windows-10-10.0.19045-SP0",
+  "power": {
+    "on_ac_power": true,
+    "power_plan": "Balanced"
+  },
+  "settings": {
+    "scope": "model inference only (no pre-/postprocessing), batch 1",
+    "input_shape": [
+      1,
+      3,
+      288,
+      288
+    ],
+    "warmup": 50,
+    "runs": 500,
+    "timer": "time.perf_counter_ns",
+    "onnxruntime": "CPUExecutionProvider, ORT_ENABLE_ALL, sequential, inter-op 1",
+    "pytorch": "AutoBackend, fused, float32, inference_mode, torch.set_num_threads"
+  },
+  "results": [
+    {
+      "engine": "onnxruntime",
+      "threads": 4,
+      "latency_ms": {
+        "p50": 11.913,
+        "p95": 19.275,
+        "p99": 33.507,
+        "mean": 12.757,
+        "std": 4.39,
+        "min": 7.748,
+        "max": 53.834
+      },
+      "fps": 78.4,
+      "runs": 500
+    },
+    {
+      "engine": "pytorch",
+      "threads": 4,
+      "latency_ms": {
+        "p50": 30.181,
+        "p95": 43.957,
+        "p99": 107.914,
+        "mean": 33.947,
+        "std": 26.046,
+        "min": 23.891,
+        "max": 513.448
+      },
+      "fps": 29.5,
+      "runs": 500,
+      "threads_effective": 4
+    },
+    {
+      "engine": "onnxruntime",
+      "threads": 1,
+      "latency_ms": {
+        "p50": 24.093,
+        "p95": 29.529,
+        "p99": 30.916,
+        "mean": 24.868,
+        "std": 2.553,
+        "min": 20.825,
+        "max": 32.651
+      },
+      "fps": 40.2,
+      "runs": 500
+    },
+    {
+      "engine": "pytorch",
+      "threads": 1,
+      "latency_ms": {
+        "p50": 40.147,
+        "p95": 48.577,
+        "p99": 51.954,
+        "mean": 41.025,
+        "std": 4.966,
+        "min": 35.622,
+        "max": 121.691
+      },
+      "fps": 24.4,
+      "runs": 500,
+      "threads_effective": 1
+    }
+  ],
+  "onnx": {
+    "file": "yolo11n.onnx",
+    "sha256": "c4c78e62f18656958e01abbdcab0378353cf12a065dd0cb2f5ae4023e0ae60a3"
+  },
+  "weights": {
+    "file": "yolo11n.pt",
+    "sha256": "ee9e69d457e9a3b7fa97698f819c694f36ecb6b1d01ca4bfc43d7b683a608e58"
+  },
+  "versions": {
+    "python": "3.12.0",
+    "torch": "2.15.0+cpu",
+    "onnxruntime": "1.32.0",
+    "numpy": "2.5.5"
+  },
+  "git_commit": "78c87d04a928ad9294e0c152f4707b0a0bc35b0f",
+  "created_utc": "2026-12-13T17:54:40+00:00"
+}

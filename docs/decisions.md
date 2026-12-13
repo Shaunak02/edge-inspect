@@ -156,3 +156,52 @@ Non-obvious choices, newest last. Format: date, decision, why.
 - **mypy treats ultralytics, torch, onnxruntime and onnxslim as `Any`** (`follow_imports = "skip"`):
   they are installed locally but not in CI, and mypy must give the same result in both.
   `python/tests` became a package (`__init__.py`) so the two `conftest.py` files do not clash.
+
+## 2026-12-13 (M2b: engine input, parity, golden files, Python latency)
+
+- **Ultralytics' val runs NEU-DET at 288 x 288, not 256.** `Model.val` defaults to `rect=True`;
+  val batches are padded to `ceil(shape * imgsz / 32 + 0.5) * 32` (`pad = 0.5`), which is 288 for
+  square images. The 256 px image sits in a 16 px border of 114. Found when the 256-input ONNX
+  model rejected val's 288 batches. So every mAP published so far (M1 test, M2a val) was measured
+  with that border.
+- **The engine input is 288: letterbox to 256, then a 16 px border (owner's decision;
+  supersedes the M2a entry "always letterboxes to the full 256 x 256").** Measured
+  on val (YOLO11n, CPU), because the input variant is a model-selection choice:
+
+  | Input | val mAP50 | val mAP50-95 | CPU inference |
+  |---|---|---|---|
+  | plain 256 | 0.713 | 0.402 | 10.0 ms |
+  | **256 + 16 px border = 288** | **0.741** | **0.408** | 13.5 ms |
+  | scaled to 288, no border | 0.681 | 0.368 | 14.4 ms |
+
+  The border is worth +0.027 val mAP50, more than YOLO11n vs YOLO11s; simply scaling up hurts.
+  Cost: about 35% more compute. On test, plain 256 would give 0.754 / 0.438 instead of
+  0.775 / 0.461. Why the border helps is not verified. A plausible cause: many NEU-DET boxes
+  touch the image edge, and the border gives the network context there.
+- **Parity criteria and results** (`benchmarks/results/parity_onnx.json`, test split plus 20
+  padded crops). Raw outputs are reported but have no pass threshold. Detections must match one
+  to one: same class, IoU > 0.99, score difference < 1e-3. An unmatched detection is tolerated
+  only if its score is within 1e-3 of the confidence threshold. Test mAP must agree within
+  0.002. Results: 700/700 matched (min IoU 0.99999, max score diff 3.8e-6), and mAP is identical
+  to 4 decimals (0.7751 / 0.4609).
+- **The reference is compared with Ultralytics' building blocks, not with `predict`.** In predict
+  mode `rect=True` means "pad to a multiple of 32", and no predict option adds the val border.
+  parity.py therefore chains Ultralytics' `LetterBox(256)`, `LetterBox(288, scaleup=False)`,
+  `/255`, `non_max_suppression` and `scale_boxes(ratio_pad=...)`, which is the val order.
+- **PyTorch is run through Ultralytics' `AutoBackend` (Conv+BN fused)**, i.e. exactly what
+  Ultralytics runs for a `.pt`. AutoBackend resets torch's thread count (`select_device`), so the
+  runner sets it afterwards and the benchmark records the effective value. Found because
+  PyTorch at "4 threads" was as slow as at 1.
+- **Golden file format: raw little-endian float32 `.bin` (no header) + PNG + `manifest.json`.**
+  The C++ side needs no `.npy` parser. Expected detections are JSON numbers that are exact float32
+  values written as doubles. NEU-DET cases store only the raw output (one test image per class).
+  Images are stored only for synthetic cases. Total about 0.9 MB, mostly the eight 68 KB raw
+  tensors. `*.bin` is marked binary in `.gitattributes`, so git never touches line endings. CI
+  recomputes every model-free expectation (`verify()`), and a tampered raw file is detected.
+- **The letterbox rounding case is a 512 x 5 image** (scale 0.5: 2.5 -> 2 with round-half-even,
+  3 with `std::round`). A half-pixel case needs a side of at least 512 at target 256.
+- **The Python latency covers only the model call**, batch 1, on a fixed synthetic input; pre- and
+  postprocessing are timed in the C++ pipeline (M5). The file is labelled with the CPU model
+  (`i5-7300HQ`), never the host name. The power plan and mains power are recorded (Windows),
+  because laptop throttling dominates the tails. The committed run used the "Balanced" plan with
+  other programs running: medians are representative, p99 is not.

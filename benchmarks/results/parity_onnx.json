@@ -1,0 +1,92 @@
+{
+  "pass": true,
+  "criteria": {
+    "iou_min": 0.99,
+    "score_tol": 0.001,
+    "map_tol": 0.002,
+    "predict_thresholds": {
+      "conf": 0.25,
+      "iou": 0.5
+    }
+  },
+  "inputs": {
+    "split": "test",
+    "images": 270,
+    "padded_crops": 20
+  },
+  "raw_outputs": {
+    "inputs": 290,
+    "box_rows_px": {
+      "max_abs": 0.001999,
+      "mean_abs": 2.245e-05
+    },
+    "score_rows": {
+      "max_abs": 1.119e-05,
+      "mean_abs": 2.432e-08
+    }
+  },
+  "detections_pytorch_vs_onnx": {
+    "a": "pytorch",
+    "b": "onnx",
+    "conf": 0.25,
+    "detections_a": 700,
+    "detections_b": 700,
+    "matched": 700,
+    "min_iou": 0.999993,
+    "max_score_diff": 3.785e-06,
+    "failures_low_iou": 0,
+    "unmatched": [],
+    "pass": true
+  },
+  "map_pytorch_vs_onnx": {
+    "pytorch": {
+      "mAP50": 0.775107,
+      "mAP50-95": 0.460855
+    },
+    "onnx": {
+      "mAP50": 0.775108,
+      "mAP50-95": 0.460855
+    },
+    "abs_diff": {
+      "mAP50": 1e-06,
+      "mAP50-95": 0.0
+    },
+    "tolerance": 0.002,
+    "pass": true,
+    "input": "288 x 288: letterbox 256 + 16 px border (Ultralytics val default, as the engine)",
+    "pytorch_plain_256_no_border": {
+      "mAP50": 0.754425,
+      "mAP50-95": 0.438421
+    }
+  },
+  "reference_vs_ultralytics": {
+    "a": "reference (onnxruntime)",
+    "b": "ultralytics building blocks (LetterBox x2, non_max_suppression, scale_boxes)",
+    "conf": 0.25,
+    "detections_a": 700,
+    "detections_b": 700,
+    "matched": 700,
+    "min_iou": 1.0,
+    "max_score_diff": 0.0,
+    "failures_low_iou": 0,
+    "unmatched": [],
+    "pass": true
+  },
+  "onnx": {
+    "file": "yolo11n.onnx",
+    "sha256": "c4c78e62f18656958e01abbdcab0378353cf12a065dd0cb2f5ae4023e0ae60a3"
+  },
+  "weights": {
+    "file": "yolo11n.pt",
+    "sha256": "ee9e69d457e9a3b7fa97698f819c694f36ecb6b1d01ca4bfc43d7b683a608e58"
+  },
+  "environment": {
+    "ultralytics": "8.4.236",
+    "torch": "2.15.0+cpu",
+    "onnxruntime": "1.32.0",
+    "device": "Intel64 Family 6 Model 158 Stepping 9, GenuineIntel",
+    "python": "3.12.0"
+  },
+  "git_commit": "78c87d04a928ad9294e0c152f4707b0a0bc35b0f",
+  "created_utc": "2026-12-13T17:53:28+00:00"
+}

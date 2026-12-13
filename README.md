@@ -10,7 +10,7 @@ pitted surface, rolled-in scale, scratches) is exported to ONNX and served by a 
 interchangeable backends (ONNX Runtime, OpenVINO, TensorRT). The project publishes an
 accuracy/latency benchmark comparing a laptop CPU with a cloud GPU (T4).
 
-> Status: early development (milestone M2, ONNX export and parity check).
+> Status: early development (milestone M3, C++ inference engine with ONNX Runtime).
 
 ## Milestones
 
@@ -18,7 +18,7 @@ accuracy/latency benchmark comparing a laptop CPU with a cloud GPU (T4).
 |---|---|---|
 | M0 | Repository skeleton, build, tests, CI | done |
 | M1 | Data preparation and training (Colab) | done |
-| M2 | ONNX export and Python/ONNX parity check | in progress |
+| M2 | ONNX export and Python/ONNX parity check | done |
 | M3 | C++ inference engine with ONNX Runtime (CPU) | |
 | M4 | OpenVINO (CPU) and ONNX Runtime CUDA / TensorRT FP16/INT8 (T4) | |
 | M5 | Threaded pipeline and benchmark | |
@@ -38,10 +38,40 @@ for reference. Per-class numbers and provenance: [benchmarks/results/](benchmark
 YOLO11s is not meaningfully better on val (+0.002 mAP50) but needs 2.8x the CPU inference time, so
 **YOLO11n is the model deployed** in the C++ engine. The weakest classes are crazing and rolled-in
 scale (mAP50 about 0.4-0.55 on both splits). Val was run on a laptop CPU and test on a T4; re-running
-test on the CPU reproduces the T4 numbers exactly. Latency follows in M4/M5.
+test on the CPU reproduces the T4 numbers exactly.
 
-The exported ONNX model and the exact pre- and post-processing the C++ engine must implement are
-described in [docs/model_io.md](docs/model_io.md).
+### ONNX export and parity
+
+The model is exported to ONNX (opset 17, batch-dynamic, no NMS in the graph) with a 288 x 288
+input: the image is letterboxed to 256 and framed by a 16 px border. This is the input Ultralytics'
+validation uses, so the published mAP holds for the engine. Without the border, val mAP50 drops from
+0.741 to 0.713. Pre- and postprocessing are specified in [docs/model_io.md](docs/model_io.md),
+and checked by [benchmarks/results/parity_onnx.json](benchmarks/results/parity_onnx.json)
+(test split plus 20 padded crops, CPU):
+
+| Check | Result |
+|---|---|
+| Raw outputs, PyTorch vs ONNX Runtime | max abs diff 0.002 px (boxes), 1.1e-5 (scores) |
+| Detections after NMS, PyTorch vs ONNX Runtime | 700/700 matched, min IoU 0.99999, max score diff 3.8e-6 |
+| Test mAP50 / mAP50-95, PyTorch vs ONNX | 0.7751 / 0.4609 vs 0.7751 / 0.4609 |
+| NumPy reference pipeline vs Ultralytics | 700/700 identical |
+
+### Python CPU latency (model only)
+
+Intel Core i5-7300HQ (4 cores, 2017 laptop), Windows 10, mains power, batch 1, 288 x 288 input,
+50 warm-up and 500 timed runs. Inference only; pre- and postprocessing are timed in the C++
+pipeline (M5). Source: [latency_python_i5-7300HQ.json](benchmarks/results/latency_python_i5-7300HQ.json).
+
+| Engine | Threads | p50 ms | p95 ms | p99 ms | FPS (mean) |
+|---|---|---|---|---|---|
+| ONNX Runtime 1.32 | 4 | 11.9 | 19.3 | 33.5 | 78 |
+| PyTorch 2.15 | 4 | 30.2 | 44.0 | 107.9 | 29 |
+| ONNX Runtime 1.32 | 1 | 24.1 | 29.5 | 30.9 | 40 |
+| PyTorch 2.15 | 1 | 40.1 | 48.6 | 52.0 | 24 |
+
+ONNX Runtime is 2.5x faster than PyTorch at the median on 4 threads. The p99 tails come from a
+desktop laptop with the "Balanced" power plan and other programs running, not an isolated
+benchmark machine.
 
 ## Build (C++)
 
@@ -78,6 +108,9 @@ evaluation and export: `pip install torch --index-url https://download.pytorch.o
 pip install -e ".[dev,train,export]"
 python -m edge_inspect.evaluate --weights models/yolo11n.pt --model-name yolo11n --split val
 python -m edge_inspect.export --weights models/yolo11n.pt   # -> models/yolo11n.onnx, model.json
+python -m edge_inspect.parity    # -> benchmarks/results/parity_onnx.json
+python -m edge_inspect.golden    # -> tests/golden/ (reference data for the C++ tests)
+python -m edge_inspect.bench     # -> benchmarks/results/latency_python_<cpu>.json
 ```
 
 `models/` and `data/` are gitignored: weights, exports and NEU-DET images are never committed.
