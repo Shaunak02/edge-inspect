@@ -14,6 +14,8 @@ dependencies = [
   "pillow>=10.4",
   "pyyaml>=6.0",
   "matplotlib>=3.8",
+  # opencv-python (not -headless): ultralytics depends on it, and two cv2 packages conflict.
+  "opencv-python>=4.10",
 ]
 
 [project.optional-dependencies]
@@ -29,6 +31,13 @@ dev = [
 train = [
   "ultralytics==8.4.236",
 ]
+# ONNX export and parity. Pinned: model.json and the parity report record these versions, and
+# the C++ engine (M3) uses the same ONNX Runtime release.
+export = [
+  "onnx==1.23.2",
+  "onnxslim==0.1.99",
+  "onnxruntime==1.32.0",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["python/edge_inspect"]
@@ -37,6 +46,11 @@ packages = ["python/edge_inspect"]
 [tool.pytest.ini_options]
 testpaths = ["python/tests"]
 addopts = ["-ra", "--strict-markers"]
+markers = [
+  "needs_ultralytics: needs the [train] extra (skipped otherwise, e.g. in CI)",
+  "needs_model: needs models/yolo11n.onnx from edge_inspect.export (never committed)",
+  "needs_data: needs data/neu_det from edge_inspect.data.prepare (never committed)",
+]
 
 # ---- ruff --------------------------------------------------------------------
 [tool.ruff]
@@ -61,3 +75,11 @@ python_version = "3.11"
 strict = true
 files = ["python/edge_inspect", "python/tests", "scripts"]
 mypy_path = "python"
+
+# Heavy optional dependencies (extras), untyped or absent in CI: treated as Any everywhere so mypy
+# gives the same result with and without them installed.
+[[tool.mypy.overrides]]
+module = ["ultralytics", "ultralytics.*", "torch", "torch.*", "onnxruntime", "onnxruntime.*",
+          "onnxslim", "onnxslim.*"]
+follow_imports = "skip"
+ignore_missing_imports = true

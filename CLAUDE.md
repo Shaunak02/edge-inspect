@@ -35,7 +35,7 @@ Goal: show ML + modern C++ + deployment engineering for CV/ML jobs in Germany. L
   ONNX Runtime C++ API, OpenVINO, TensorRT (optional), GoogleTest, Google Benchmark, CLI11, spdlog, yaml-cpp.
 - C++ style: clang-format (Google base, 100 cols), clang-tidy, RAII, no raw new/delete, const-correct.
   Errors: exceptions at API boundaries, no silent failures. Warnings as errors in CI (/W4, -Wall -Wextra).
-- Python 3.12 (requires >= 3.11), Ultralytics, onnx, onnxsim, onnxruntime, pycocotools. ruff + mypy. Package under python/edge_inspect.
+- Python 3.12 (requires >= 3.11), Ultralytics, onnx, onnxslim, onnxruntime, pycocotools. ruff + mypy. Package under python/edge_inspect.
 - Tests must pass before a commit: `ctest --preset <preset>` and `pytest`.
 
 ## Layout
