@@ -15,6 +15,7 @@ from edge_inspect.reference import (
     letterbox,
     letterbox_info,
     nms,
+    preprocess,
     to_input,
     unletterbox,
 )
@@ -106,6 +107,25 @@ def test_letterbox_rejects_bad_input() -> None:
         letterbox(np.zeros((10, 10, 4), dtype=np.uint8))
     with pytest.raises(ValueError, match="positive"):
         letterbox_info(0, 10)
+
+
+def test_border_adds_pad_on_every_side() -> None:
+    img = np.full((100, 200, 3), 7, dtype=np.uint8)
+    canvas, info = letterbox(img, 256, border=16)
+    assert canvas.shape == (288, 288, 3)
+    assert (info.top, info.bottom, info.left, info.right) == (80, 80, 16, 16)
+    assert (canvas[:80] == PAD_VALUE).all()
+    assert (canvas[:, :16] == PAD_VALUE).all()
+    assert (canvas[80:208, 16:272] == 7).all()
+
+
+def test_preprocess_is_letterbox_256_with_16px_border() -> None:
+    img = np.random.default_rng(RNG_SEED).integers(0, 256, (200, 200), dtype=np.uint8)
+    x, info = preprocess(img)
+    assert x.shape == (1, 3, 288, 288)
+    assert (info.new_h, info.new_w, info.top, info.left) == (256, 256, 16, 16)
+    canvas, _ = letterbox(img, 256, border=16)
+    np.testing.assert_array_equal(x, to_input(canvas))
 
 
 def test_to_input_is_nchw_rgb_float_in_unit_range() -> None:
@@ -233,12 +253,12 @@ def test_unletterbox_clips_to_the_original_image() -> None:
 
 
 def test_detect_runs_the_whole_pipeline_with_a_fake_model() -> None:
-    img = np.zeros((100, 200), dtype=np.uint8)  # padded 64 px top and bottom
+    img = np.zeros((100, 200), dtype=np.uint8)  # padded 64 px top and bottom, plus the border
 
     def fake_model(x: Any) -> Any:
-        assert x.shape == (1, 3, 256, 256)
+        assert x.shape == (1, 3, 288, 288)
         # one box centred in the input, 64 x 64 px, class 3
-        return raw_output([(128, 128, 64, 64, [0, 0, 0, 0.9, 0, 0])])[None]
+        return raw_output([(144, 144, 64, 64, [0, 0, 0, 0.9, 0, 0])])[None]
 
     d = detect(img, fake_model)
     np.testing.assert_allclose(d.boxes, [[75, 25, 125, 75]], atol=1e-4)
@@ -258,6 +278,18 @@ def test_letterbox_matches_ultralytics(h: int, w: int) -> None:
     img = np.random.default_rng(h * 1000 + w).integers(0, 256, (h, w, 3), dtype=np.uint8)
     expected = LetterBox(256, auto=False, stride=32)(image=img)
     canvas, _ = letterbox(img)
+    assert np.array_equal(canvas, expected)
+
+
+@pytest.mark.needs_ultralytics
+@pytest.mark.parametrize(("h", "w"), SIZES)
+def test_border_matches_ultralytics_second_letterbox(h: int, w: int) -> None:
+    from ultralytics.data.augment import LetterBox
+
+    img = np.random.default_rng(h * 1000 + w).integers(0, 256, (h, w, 3), dtype=np.uint8)
+    content = LetterBox(256, auto=False)(image=img)
+    expected = LetterBox(288, auto=False, scaleup=False)(image=content)  # as val's batch shape
+    canvas, _ = letterbox(img, 256, border=16)
     assert np.array_equal(canvas, expected)
 
 

@@ -1,11 +1,13 @@
 """NumPy reference pipeline for the exported model: the spec the C++ engine is tested against.
 
-    image (BGR or gray, any size) -> letterbox -> to_input -> ONNX model -> decode -> nms
-        -> unletterbox -> detections in original-image pixels
+    image (BGR or gray, any size) -> preprocess (letterbox to 256 + 16 px border = 288, to_input)
+        -> ONNX model -> decode -> nms -> unletterbox -> detections in original-image pixels
 
-Each step reproduces Ultralytics 8.4.236 (predict mode); docs/model_io.md cites the source of
-every rule. Arithmetic follows the same types as Ultralytics: letterbox geometry in Python float64
-with Python's round() (round half to even), box math in float32.
+Each step reproduces Ultralytics 8.4.236; docs/model_io.md cites the source of every rule. The
+border reproduces Ultralytics' val input for NEU-DET images (rect batches padded by half a stride),
+on which all published mAP numbers are measured. Arithmetic follows the same types as
+Ultralytics: letterbox geometry in Python float64 with Python's round() (round half to even), box
+math in float32.
 """
 
 from collections.abc import Callable
@@ -16,6 +18,9 @@ import numpy as np
 import numpy.typing as npt
 
 PAD_VALUE = 114  # LetterBox(padding_value=114)
+CONTENT_SIZE = 256  # the image is letterboxed to this size (training imgsz) ...
+BORDER = 16  # ... then framed by this many pad pixels on every side (half a stride of 32)
+INPUT_SIZE = CONTENT_SIZE + 2 * BORDER  # 288: the model's fixed input height and width
 PREDICT_CONF = 0.25  # Ultralytics predict default (val uses 0.001)
 PREDICT_IOU = 0.5  # Ultralytics PREDICT_IOU (val uses 0.7)
 PREDICT_MAX_DET = 1000  # Ultralytics PREDICT_MAX_DET (val uses 300)
@@ -28,7 +33,10 @@ ModelFn = Callable[[F32], F32]  # [1, 3, S, S] float32 -> [1, 4 + nc, A] float32
 
 @dataclass(frozen=True)
 class LetterboxInfo:
-    """Geometry of one letterbox: original size, resized (unpadded) size and padding, in pixels."""
+    """Geometry of one letterbox: original size, resized (unpadded) size and padding, in pixels.
+
+    top/bottom/left/right are the total padding on each side, including any border.
+    """
 
     orig_h: int
     orig_w: int
@@ -61,11 +69,12 @@ class Detections:
         return len(self.scores)
 
 
-def letterbox_info(h: int, w: int, size: int = 256) -> LetterboxInfo:
+def letterbox_info(h: int, w: int, size: int = 256, border: int = 0) -> LetterboxInfo:
     """Letterbox geometry for an h x w image (LetterBox.get_params, auto=False, center=True).
 
     Scales up as well as down. Python's round() rounds halves to even (150.5 -> 150); the
-    +-0.1 on the padding puts an odd padding's extra pixel at the bottom/right.
+    +-0.1 on the padding puts an odd padding's extra pixel at the bottom/right. border adds that
+    many pixels on every side (canvas size + 2 * border).
     """
     if h <= 0 or w <= 0:
         raise ValueError(f"image size must be positive, got {w}x{h}")
@@ -77,18 +86,21 @@ def letterbox_info(h: int, w: int, size: int = 256) -> LetterboxInfo:
         orig_w=w,
         new_h=new_h,
         new_w=new_w,
-        top=round(dh - 0.1),
-        bottom=round(dh + 0.1),
-        left=round(dw - 0.1),
-        right=round(dw + 0.1),
+        top=round(dh - 0.1) + border,
+        bottom=round(dh + 0.1) + border,
+        left=round(dw - 0.1) + border,
+        right=round(dw + 0.1) + border,
     )
 
 
-def letterbox(img: U8, size: int = 256, pad_value: int = PAD_VALUE) -> tuple[U8, LetterboxInfo]:
-    """Resize (bilinear, aspect ratio kept) and pad an image to size x size.
+def letterbox(
+    img: U8, size: int = 256, border: int = 0, pad_value: int = PAD_VALUE
+) -> tuple[U8, LetterboxInfo]:
+    """Resize (bilinear, aspect ratio kept) and pad an image to size x size, plus a border.
 
     img: H x W x 3 uint8 BGR, or H x W uint8 grayscale (replicated to 3 channels, as
-    cv2.imread(IMREAD_COLOR) does). Returns the size x size x 3 BGR canvas and its geometry.
+    cv2.imread(IMREAD_COLOR) does). Returns the (size + 2 * border)^2 x 3 BGR canvas and its
+    geometry. With border=0 this is Ultralytics' LetterBox(size, auto=False).
     """
     if img.dtype != np.uint8:
         raise ValueError(f"expected uint8 image, got {img.dtype}")
@@ -97,7 +109,7 @@ def letterbox(img: U8, size: int = 256, pad_value: int = PAD_VALUE) -> tuple[U8,
     if img.ndim != 3 or img.shape[2] != 3:
         raise ValueError(f"expected H x W or H x W x 3 image, got shape {img.shape}")
     h, w = img.shape[:2]
-    info = letterbox_info(h, w, size)
+    info = letterbox_info(h, w, size, border)
     if (info.new_h, info.new_w) != (h, w):
         resized = cv2.resize(img, (info.new_w, info.new_h), interpolation=cv2.INTER_LINEAR)
         img = np.asarray(resized, dtype=np.uint8)
@@ -111,6 +123,12 @@ def letterbox(img: U8, size: int = 256, pad_value: int = PAD_VALUE) -> tuple[U8,
         value=(pad_value, pad_value, pad_value),
     )
     return np.ascontiguousarray(canvas, dtype=np.uint8), info
+
+
+def preprocess(img: U8) -> tuple[F32, LetterboxInfo]:
+    """The engine's preprocessing: letterbox to 256, 16 px border -> [1, 3, 288, 288] input."""
+    canvas, info = letterbox(img, CONTENT_SIZE, BORDER)
+    return to_input(canvas), info
 
 
 def to_input(canvas_bgr: U8) -> F32:
@@ -207,13 +225,11 @@ def detect(
     img: U8,
     run_model: ModelFn,
     *,
-    size: int = 256,
     conf: float = PREDICT_CONF,
     iou: float = PREDICT_IOU,
     max_det: int = PREDICT_MAX_DET,
 ) -> Detections:
-    """Full pipeline for one image; run_model maps [1, 3, S, S] float32 -> [1, 4 + nc, A]."""
-    canvas, info = letterbox(img, size)
-    raw = run_model(to_input(canvas))
-    kept = nms(decode(raw[0], conf), iou, max_det)
+    """Full pipeline for one image; run_model maps [1, 3, 288, 288] float32 -> [1, 4 + nc, A]."""
+    x, info = preprocess(img)
+    kept = nms(decode(run_model(x)[0], conf), iou, max_det)
     return Detections(unletterbox(kept.boxes, info), kept.scores, kept.class_ids)

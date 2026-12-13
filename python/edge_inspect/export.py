@@ -1,6 +1,9 @@
 """Export trained YOLO weights to ONNX for the C++ engine and describe the result in model.json.
 
-    python -m edge_inspect.export --weights models/yolo11n.pt [--imgsz 256] [--opset 17]
+    python -m edge_inspect.export --weights models/yolo11n.pt [--imgsz 288] [--opset 17]
+
+The model input is 288 x 288: the image is letterboxed to 256 (the training size) and framed by a
+16 px border (docs/model_io.md, decisions.md M2b).
 
 Steps:
 1. Ultralytics export with dynamic=True, simplify=True (onnxslim) and nms=False. Ultralytics can
@@ -27,6 +30,7 @@ import onnx
 
 from edge_inspect.data.classes import CLASS_NAMES
 from edge_inspect.evaluate import check_model_classes, git_commit, sha256_file
+from edge_inspect.reference import BORDER, CONTENT_SIZE, INPUT_SIZE, PAD_VALUE
 
 OPSET = 17  # supported by ONNX Runtime, OpenVINO and TensorRT 10 (parser: opsets 9-20)
 DETECT_STRIDES = (8, 16, 32)  # YOLO11 detect head: P3, P4, P5
@@ -119,6 +123,13 @@ def build_manifest(
         "opset": opset_version(model),
         "ir_version": model.ir_version,
         "imgsz": imgsz,
+        "preprocess": {
+            "letterbox_size": CONTENT_SIZE,
+            "border": BORDER,
+            "pad_value": PAD_VALUE,
+            "channel_order": "RGB",
+            "scale": "x / 255",
+        },
         "strides": list(DETECT_STRIDES),
         "num_anchors": num_anchors(imgsz),
         "input": io["inputs"][0],
@@ -138,7 +149,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Export YOLO weights to ONNX (batch-dynamic, no NMS) and write model.json.",
     )
     p.add_argument("--weights", type=Path, default=Path("models/yolo11n.pt"))
-    p.add_argument("--imgsz", type=int, default=256)
+    p.add_argument("--imgsz", type=int, default=INPUT_SIZE, help="model input size")
     p.add_argument("--opset", type=int, default=OPSET)
     p.add_argument(
         "--manifest", type=Path, default=None, help="default: model.json next to the weights"

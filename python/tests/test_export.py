@@ -56,6 +56,7 @@ def contract(model: onnx.ModelProto) -> list[str]:
 
 def test_num_anchors() -> None:
     assert num_anchors(256) == 32 * 32 + 16 * 16 + 8 * 8 == 1344
+    assert num_anchors(288) == 1701
     assert num_anchors(640) == 8400
     with pytest.raises(ValueError, match="stride"):
         num_anchors(250)
@@ -94,10 +95,12 @@ def test_contract_rejects_wrong_opset_and_input_name() -> None:
 def test_exported_model_meets_contract_and_matches_manifest() -> None:
     model = onnx.load(str(MODEL_ONNX))
     onnx.checker.check_model(model, full_check=True)
-    assert contract(model) == []
+    assert check_contract(model, imgsz=288, num_classes=len(CLASS_NAMES), opset=17) == []
     manifest = json.loads(MODEL_JSON.read_text(encoding="utf-8"))
     assert manifest["onnx"]["sha256"] == sha256_file(MODEL_ONNX)
     assert manifest["opset"] == 17
-    assert manifest["output"]["shape"] == ["batch", 10, 1344]
+    assert manifest["input"]["shape"] == ["batch", 3, 288, 288]
+    assert manifest["output"]["shape"] == ["batch", 10, 1701]  # 36^2 + 18^2 + 9^2
+    assert manifest["preprocess"]["border"] == 16
     assert manifest["class_names"] == list(CLASS_NAMES)
     assert manifest["nms_in_graph"] is False
