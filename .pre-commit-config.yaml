@@ -28,3 +28,9 @@ repos:
     hooks:
       - id: clang-format
         types_or: [c++, c]
+
+  # Strip notebook outputs/execution counts: no Drive paths, logs or images in git.
+  - repo: https://github.com/kynan/nbstripout
+    rev: 0.8.1
+    hooks:
+      - id: nbstripout
