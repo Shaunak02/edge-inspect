@@ -1,6 +1,6 @@
 # Data and training outputs (NEU-DET must never be committed)
-data/
-runs/
+/data/
+/runs/
 
 # Model artefacts
 *.onnx
@@ -8,9 +8,12 @@ runs/
 *.plan
 *.pt
 
+# Dataset previews contain NEU-DET pixels (unclear licence): local only
+docs/images/preview_*.png
+
 # Build trees
-build/
-out/
+/build/
+/out/
 CMakeUserPresets.json
 
 # Python
