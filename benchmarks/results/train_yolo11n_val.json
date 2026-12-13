@@ -1,0 +1,71 @@
+{
+  "model": "yolo11n",
+  "split": "val",
+  "imgsz": 256,
+  "val_conf": 0.001,
+  "val_iou": 0.7,
+  "overall": {
+    "mAP50": 0.7408,
+    "mAP50-95": 0.4083,
+    "precision": 0.7421,
+    "recall": 0.6959
+  },
+  "per_class": {
+    "crazing": {
+      "mAP50": 0.3963,
+      "mAP50-95": 0.143,
+      "precision": 0.5527,
+      "recall": 0.3349
+    },
+    "inclusion": {
+      "mAP50": 0.8427,
+      "mAP50-95": 0.4168,
+      "precision": 0.8068,
+      "recall": 0.7811
+    },
+    "patches": {
+      "mAP50": 0.9525,
+      "mAP50-95": 0.6361,
+      "precision": 0.8748,
+      "recall": 0.9403
+    },
+    "pitted_surface": {
+      "mAP50": 0.7901,
+      "mAP50-95": 0.455,
+      "precision": 0.7872,
+      "recall": 0.7
+    },
+    "rolled-in_scale": {
+      "mAP50": 0.5162,
+      "mAP50-95": 0.224,
+      "precision": 0.5699,
+      "recall": 0.4842
+    },
+    "scratches": {
+      "mAP50": 0.9472,
+      "mAP50-95": 0.5747,
+      "precision": 0.8611,
+      "recall": 0.9351
+    }
+  },
+  "speed_ms_per_image": {
+    "preprocess": 0.2133,
+    "inference": 11.8434,
+    "loss": 0.0,
+    "postprocess": 0.3046
+  },
+  "weights": {
+    "file": "yolo11n.pt",
+    "sha256": "ee9e69d457e9a3b7fa97698f819c694f36ecb6b1d01ca4bfc43d7b683a608e58"
+  },
+  "splits_sha256": "da4c95704d5c2d61204e684859b5b0b9df47ad4ef84c3e185c406463e4380052",
+  "git_commit": "44e864273c52f911c488a5eb5b79992ab9898f0c",
+  "environment": {
+    "ultralytics": "8.4.236",
+    "torch": "2.15.0+cpu",
+    "cuda": null,
+    "device": "Intel64 Family 6 Model 158 Stepping 9, GenuineIntel",
+    "python": "3.12.0"
+  },
+  "created_utc": "2026-12-13T17:26:50+00:00"
+}

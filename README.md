@@ -26,16 +26,22 @@ accuracy/latency benchmark comparing a laptop CPU with a cloud GPU (T4).
 
 ## Results so far
 
-Held-out **test split** (270 images, 652 boxes), `imgsz=256`, PyTorch on a T4 (Ultralytics 8.4.236).
-Full per-class numbers and provenance: [benchmarks/results/](benchmarks/results/).
+NEU-DET, `imgsz=256`, Ultralytics 8.4.236. The model is chosen on the **val split** (270 images,
+652 boxes); the **test split** (270 images, 629 boxes) is reported once, for the chosen model and
+for reference. Per-class numbers and provenance: [benchmarks/results/](benchmarks/results/).
 
-| Model | Params | mAP50 | mAP50-95 | weakest classes (mAP50) |
-|---|---|---|---|---|
-| YOLO11n | 2.6 M | 0.775 | 0.461 | crazing 0.47, rolled-in scale 0.53 |
-| YOLO11s | 9.4 M | 0.779 | 0.453 | crazing 0.50, rolled-in scale 0.55 |
+| Model | Params | val mAP50 | val mAP50-95 | test mAP50 | test mAP50-95 |
+|---|---|---|---|---|---|
+| **YOLO11n** | 2.6 M | 0.741 | 0.408 | **0.775** | **0.461** |
+| YOLO11s | 9.4 M | 0.743 | 0.412 | 0.779 | 0.453 |
 
-YOLO11s is not meaningfully better than YOLO11n on this small dataset, so **YOLO11n is the model
-deployed** in the C++ engine. Latency on CPU and GPU backends follows in M4/M5.
+YOLO11s is not meaningfully better on val (+0.002 mAP50) but needs 2.8x the CPU inference time, so
+**YOLO11n is the model deployed** in the C++ engine. The weakest classes are crazing and rolled-in
+scale (mAP50 about 0.4-0.55 on both splits). Val was run on a laptop CPU and test on a T4; re-running
+test on the CPU reproduces the T4 numbers exactly. Latency follows in M4/M5.
+
+The exported ONNX model and the exact pre- and post-processing the C++ engine must implement are
+described in [docs/model_io.md](docs/model_io.md).
 
 ## Build (C++)
 
@@ -64,6 +70,19 @@ python -m venv .venv
 pip install -e ".[dev]"
 pytest
 ```
+
+Training, evaluation and ONNX export need the `train` and `export` extras (CPU torch is enough for
+evaluation and export: `pip install torch --index-url https://download.pytorch.org/whl/cpu`):
+
+```sh
+pip install -e ".[dev,train,export]"
+python -m edge_inspect.evaluate --weights models/yolo11n.pt --model-name yolo11n --split val
+python -m edge_inspect.export --weights models/yolo11n.pt   # -> models/yolo11n.onnx, model.json
+```
+
+`models/` and `data/` are gitignored: weights, exports and NEU-DET images are never committed.
+Tests that need them are marked (`needs_model`, `needs_data`, `needs_ultralytics`) and skipped
+with a reason when they are missing, as in CI.
 
 ## Data
 

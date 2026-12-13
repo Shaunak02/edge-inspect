@@ -82,7 +82,7 @@ Non-obvious choices, newest last. Format: date, decision, why.
 
 ## 2026-12-13 (M1c: training results)
 
-- **Results** (test split, 270 images / 652 boxes): YOLO11n mAP50 0.775 / mAP50-95 0.461; YOLO11s
+- **Results** (test split, 270 images / 629 boxes; "652" in the first version was wrong, see M2a): YOLO11n mAP50 0.775 / mAP50-95 0.461; YOLO11s
   0.779 / 0.453. In line with published NEU-DET results (~0.75-0.80 mAP50). Weak classes are
   crazing (~0.47-0.50) and rolled-in scale (~0.53-0.55): low-contrast textures with fuzzy extents,
   where box boundaries are ambiguous even for annotators (hence also the low mAP50-95).
@@ -97,3 +97,62 @@ Non-obvious choices, newest last. Format: date, decision, why.
 - **Colab now runs Python 3.13 and torch 2.14 + CUDA 13.0** (not 3.12 as assumed in M0). Fine for
   `requires-python >= 3.11`; relevant in M4: ONNX Runtime CUDA EP and TensorRT builds must match
   CUDA 13 on Colab.
+
+## 2026-12-13 (M2a: val metrics, ONNX export, model contract, reference pipeline)
+
+- **Model choice is made on val; test is reported once.** M1c compared n and s on the test split,
+  which is a methodology error (test then also selects the model). Val (laptop CPU):
+  YOLO11n mAP50 0.741 / mAP50-95 0.408, YOLO11s 0.743 / 0.412: a tie within noise, while s needs
+  2.8x the CPU inference time (35.9 vs 12.8 ms/image in Ultralytics' val timing). **YOLO11n stays.**
+  Val also picked the best epoch during training, so val numbers are slightly optimistic; test is
+  the unbiased number.
+- **Val results in separate files** (`train_<model>_val.json`, `evaluate.py --split val`): each
+  file describes one run in one environment (val on CPU, test on a T4).
+- **Correction: the test split has 629 boxes, not 652** (652 is val). The result JSONs record no
+  box counts, and the M1c text used the wrong number. Re-running test on the CPU with the same weights
+  (same SHA-256) reproduces the T4 numbers to all 4 decimals, so the JSONs are genuine test results.
+- **Opset 17.** Inside the supported range of all three runtimes: ONNX Runtime (any recent
+  release), OpenVINO (2024+ reads up to opset 20) and the TensorRT 10 ONNX parser (opsets 9-20,
+  tested with ONNX 1.16). It is also what Ultralytics used before torch 2.4. Newer opsets bring
+  nothing for this model. Ultralytics' own notes mention problems with newer ones (ORT CUDA has no
+  Resize-19 kernel; static INT8 quantization rejects opset >= 21). M4 confirms the choice on the
+  real OpenVINO and TensorRT runtimes.
+- **Batch-only dynamic shape, done as a post-process.** Ultralytics' `dynamic=True` makes batch,
+  height and width dynamic together. export.py then fixes H and W to 256 and runs onnxslim again:
+  all H/W-dependent shape arithmetic (Shape/Range/Expand/Gather) folds into constants. Checked:
+  batch 4 equals four batch-1 runs bitwise, and a 320 x 320 input is rejected. A static export with
+  the batch dim edited afterwards would be wrong (Reshape constants bake in batch 1).
+- **Simplifier is onnxslim, not onnxsim**: Ultralytics 8.4 uses onnxslim for `simplify=True`.
+  CLAUDE.md updated.
+- **`[export]` extra pinned** (onnx 1.23.2, onnxslim 0.1.99, onnxruntime 1.32.0). CI installs it
+  (small, CPU-only) so the graph helpers are tested. The C++ engine in M3 uses ONNX Runtime 1.32.0
+  as well, so the Python parity numbers and the C++ results come from the same runtime release.
+- **`models/model.json` is the model's description; Ultralytics' ONNX metadata is left as written.**
+  The metadata still says `dynamic: True` (the export argument). Ultralytics' ONNX backend treats
+  any model with a symbolic batch dim as dynamic anyway, so editing it would change nothing.
+- **Re-exporting gives a different ONNX file hash** (Ultralytics writes the export date into the
+  metadata); the weights are identical. So `model.json` and later artefacts (golden files, parity
+  report) record the SHA-256 of the exact `.onnx` they were made from, not "the model".
+- **The engine always letterboxes to the full 256 x 256.** Ultralytics' `predict` defaults to
+  `rect=True`, which pads non-square images only to a multiple of 32. A fixed input shape is needed
+  for TensorRT engines and batching. Identical on NEU-DET (square images). Comparisons with
+  Ultralytics use `predict(..., rect=False)`.
+- **Class-aware NMS is computed exactly per class**, not with Ultralytics' coordinate offset
+  (`class * 7680` px added in float32 on CPU). The offset costs precision: a measured box with
+  exact IoU 0.500046 became 0.499963 and survived NMS in Ultralytics. The reference matches
+  Ultralytics' NMS run in float64 exactly; the C++ engine follows the reference.
+- **Letterbox rounding is round-half-to-even** (Python's `round`). C++ must use `std::nearbyint`
+  on doubles, not `std::round` (example: 301 px at scale 0.5 becomes 150, not 151). Tested.
+- **`opencv-python` is a core dependency** (not `-headless`): `cv2.resize(INTER_LINEAR)` is needed
+  to match Ultralytics' letterbox bit-for-bit, and ultralytics itself depends on `opencv-python`
+  (two cv2 packages in one environment conflict).
+- **Python `decode` and `nms` written by Claude, at the owner's request** (the plan had the owner
+  write them). The C++ versions in M3 stay owner-written per CLAUDE.md, with the Python reference
+  and its tests as the spec.
+- **Tests that need local artefacts use markers** (`needs_ultralytics`, `needs_model`,
+  `needs_data`, root `conftest.py`); they are skipped with a reason in CI. Comparisons with
+  Ultralytics (letterbox and scale_boxes bit-identical, decode+NMS identical) therefore run
+  locally only.
+- **mypy treats ultralytics, torch, onnxruntime and onnxslim as `Any`** (`follow_imports = "skip"`):
+  they are installed locally but not in CI, and mypy must give the same result in both.
+  `python/tests` became a package (`__init__.py`) so the two `conftest.py` files do not clash.
