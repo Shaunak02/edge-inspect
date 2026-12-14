@@ -33,3 +33,7 @@ dist/
 *.swp
 .DS_Store
 Thumbs.db
+
+# Third-party binaries downloaded by CMake (ONNX Runtime release) and vcpkg caches
+/third_party/
+/.vcpkg-cache/

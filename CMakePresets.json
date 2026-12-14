@@ -1,6 +1,10 @@
 {
   "version": 6,
-  "cmakeMinimumRequired": { "major": 3, "minor": 24, "patch": 0 },
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 24,
+    "patch": 0
+  },
   "configurePresets": [
     {
       "name": "base",
@@ -11,7 +15,8 @@
         "EDGE_WITH_ORT": "ON",
         "EDGE_WITH_OPENVINO": "OFF",
         "EDGE_WITH_TENSORRT": "OFF"
-      }
+      },
+      "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake"
     },
     {
       "name": "windows-dev",
@@ -19,9 +24,14 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_CXX_COMPILER": "cl"
+        "CMAKE_CXX_COMPILER": "cl",
+        "VCPKG_TARGET_TRIPLET": "x64-windows"
       },
-      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      }
     },
     {
       "name": "linux-dev",
@@ -29,9 +39,14 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_CXX_COMPILER": "g++"
+        "CMAKE_CXX_COMPILER": "g++",
+        "VCPKG_TARGET_TRIPLET": "x64-linux-release"
       },
-      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" }
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      }
     },
     {
       "name": "release",
@@ -43,19 +58,44 @@
     }
   ],
   "buildPresets": [
-    { "name": "windows-dev", "configurePreset": "windows-dev" },
-    { "name": "linux-dev", "configurePreset": "linux-dev" },
-    { "name": "release", "configurePreset": "release" }
+    {
+      "name": "windows-dev",
+      "configurePreset": "windows-dev"
+    },
+    {
+      "name": "linux-dev",
+      "configurePreset": "linux-dev"
+    },
+    {
+      "name": "release",
+      "configurePreset": "release"
+    }
   ],
   "testPresets": [
     {
       "name": "test-base",
       "hidden": true,
-      "output": { "outputOnFailure": true },
-      "execution": { "noTestsAction": "error" }
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
     },
-    { "name": "windows-dev", "inherits": "test-base", "configurePreset": "windows-dev" },
-    { "name": "linux-dev", "inherits": "test-base", "configurePreset": "linux-dev" },
-    { "name": "release", "inherits": "test-base", "configurePreset": "release" }
+    {
+      "name": "windows-dev",
+      "inherits": "test-base",
+      "configurePreset": "windows-dev"
+    },
+    {
+      "name": "linux-dev",
+      "inherits": "test-base",
+      "configurePreset": "linux-dev"
+    },
+    {
+      "name": "release",
+      "inherits": "test-base",
+      "configurePreset": "release"
+    }
   ]
 }

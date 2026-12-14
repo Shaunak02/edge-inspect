@@ -2,6 +2,12 @@ cmake_minimum_required(VERSION 3.24)
 
 project(edge_inspect VERSION 0.0.1 LANGUAGES CXX)
 
+# CMake >= 3.27: find_package(ONNXRuntime) also searches the upper-case ONNXRUNTIME_ROOT, which is
+# what FetchONNXRuntime.cmake sets. NEW makes that explicit and silences the dev warning.
+if(POLICY CMP0144)
+  cmake_policy(SET CMP0144 NEW)
+endif()
+
 # ONNX Runtime, OpenVINO and TensorRT only ship 64-bit libraries. Fail early instead of at link time.
 # (Common cause on Windows: the default "Developer PowerShell" sets up the 32-bit x86 toolchain.)
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
@@ -16,6 +22,7 @@ option(EDGE_WITH_ORT "Build the ONNX Runtime backend" ON)
 option(EDGE_WITH_OPENVINO "Build the OpenVINO backend" OFF)
 option(EDGE_WITH_TENSORRT "Build the TensorRT backend" OFF)
 option(EDGE_BUILD_TESTS "Build the unit tests" ON)
+option(EDGE_ORT_DOWNLOAD "Download the pinned ONNX Runtime release if it is not found" ON)
 option(EDGE_WARNINGS_AS_ERRORS "Treat compiler warnings as errors (on in CI)" OFF)
 
 # ---- Global settings ---------------------------------------------------------
@@ -39,6 +46,31 @@ else()
   endif()
 endif()
 
+# ---- Dependencies ------------------------------------------------------------
+# Everything except ONNX Runtime comes from vcpkg (manifest mode: vcpkg.json). The vcpkg toolchain
+# file (set in CMakePresets.json) installs the manifest's packages during the first configure and
+# makes find_package() find them.
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+
+find_package(OpenCV CONFIG REQUIRED COMPONENTS core imgproc imgcodecs)
+
+# ONNX Runtime: the official prebuilt release, the same version as the Python parity runs
+# (pyproject.toml [export] extra). See docs/decisions.md (M3a).
+set(EDGE_ORT_VERSION 1.32.0)
+if(EDGE_WITH_ORT)
+  find_package(ONNXRuntime ${EDGE_ORT_VERSION} EXACT QUIET)
+  if(NOT ONNXRuntime_FOUND)
+    if(NOT EDGE_ORT_DOWNLOAD)
+      message(FATAL_ERROR "ONNX Runtime ${EDGE_ORT_VERSION} not found: set ONNXRUNTIME_ROOT or "
+                          "EDGE_ORT_DOWNLOAD=ON (or EDGE_WITH_ORT=OFF)")
+    endif()
+    include(FetchONNXRuntime)
+    edge_fetch_onnxruntime(${EDGE_ORT_VERSION})
+    find_package(ONNXRuntime ${EDGE_ORT_VERSION} EXACT REQUIRED)
+  endif()
+  message(STATUS "ONNX Runtime ${ONNXRuntime_VERSION}: ${ONNXRuntime_ROOT}")
+endif()
+
 # ---- Library -----------------------------------------------------------------
 add_library(edge_inspect STATIC
   cpp/src/version.cpp
@@ -49,6 +81,11 @@ target_link_libraries(edge_inspect PRIVATE edge_warnings)
 target_compile_definitions(edge_inspect PRIVATE
   EDGE_INSPECT_VERSION="${PROJECT_VERSION}"
 )
+if(EDGE_WITH_ORT)
+  # The ORT backend sources (cpp/src/backends/) join this target in M3c.
+  target_link_libraries(edge_inspect PUBLIC onnxruntime::onnxruntime)
+  target_compile_definitions(edge_inspect PUBLIC EDGE_WITH_ORT=1)
+endif()
 
 # ---- Tests -------------------------------------------------------------------
 if(EDGE_BUILD_TESTS)
