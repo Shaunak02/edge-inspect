@@ -15,16 +15,30 @@ permissions:
 
 jobs:
   cpp:
-    name: C++ (${{ matrix.preset }})
+    name: C++ (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - name: linux-dev
+            os: ubuntu-latest
             preset: linux-dev
-          - os: windows-latest
+            triplet: x64-linux-release
+            ort: "ON"
+          - name: windows-dev
+            os: windows-latest
             preset: windows-dev
+            triplet: x64-windows
+            ort: "ON"
+          - name: linux-dev, EDGE_WITH_ORT=OFF
+            os: ubuntu-latest
+            preset: linux-dev
+            triplet: x64-linux-release
+            ort: "OFF"
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
 
@@ -35,14 +49,74 @@ jobs:
       - if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
 
-      - name: Configure
-        run: cmake --preset ${{ matrix.preset }} -DEDGE_WARNINGS_AS_ERRORS=ON
+      # vcpkg itself at the manifest's builtin-baseline commit (one source of truth: vcpkg.json).
+      # Paths use forward slashes (pwd -W on Windows) so they are safe inside CMake strings.
+      # VCPKG_BINARY_SOURCES: finished packages are zip archives in .vcpkg-cache, keyed by an ABI
+      # hash (version, dependencies, compiler, triplet); actions/cache carries it between runs.
+      - name: Set up vcpkg
+        run: |
+          workspace=$(pwd -W 2>/dev/null || pwd)
+          export VCPKG_ROOT="$(dirname "$workspace")/vcpkg"
+          echo "VCPKG_ROOT=$VCPKG_ROOT" >> "$GITHUB_ENV"
+          echo "VCPKG_BINARY_SOURCES=clear;files,$workspace/.vcpkg-cache,readwrite" >> "$GITHUB_ENV"
+          baseline=$(sed -n 's/.*"builtin-baseline": *"\([0-9a-f]*\)".*/\1/p' vcpkg.json)
+          git init -q "$VCPKG_ROOT"
+          git -C "$VCPKG_ROOT" fetch -q --depth 1 https://github.com/microsoft/vcpkg "$baseline"
+          git -C "$VCPKG_ROOT" -c advice.detachedHead=false checkout -q FETCH_HEAD
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            "$VCPKG_ROOT/bootstrap-vcpkg.bat" -disableMetrics
+          else
+            "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
+          fi
+          mkdir -p .vcpkg-cache
+
+      - name: Restore vcpkg binary cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-${{ matrix.triplet }}-none
+          restore-keys: vcpkg-${{ matrix.triplet }}-
+
+      - name: Fingerprint restored cache
+        id: cache-before
+        run: echo "hash=$(find .vcpkg-cache -type f | sort | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      # The official ONNX Runtime release, downloaded by CMake into third_party/.
+      - if: matrix.ort == 'ON'
+        uses: actions/cache@v4
+        with:
+          path: third_party
+          key: onnxruntime-${{ runner.os }}-${{ hashFiles('cmake/FetchONNXRuntime.cmake') }}
+
+      - name: Configure (vcpkg installs the manifest here)
+        run: cmake --preset ${{ matrix.preset }} -DEDGE_WARNINGS_AS_ERRORS=ON -DEDGE_WITH_ORT=${{ matrix.ort }}
 
       - name: Build
         run: cmake --build --preset ${{ matrix.preset }}
 
       - name: Test
         run: ctest --preset ${{ matrix.preset }}
+
+      # Save only if vcpkg built new packages (otherwise the restored cache is still complete).
+      - name: Fingerprint cache after build
+        id: cache-after
+        if: ${{ !cancelled() }}
+        run: echo "hash=$(find .vcpkg-cache -type f | sort | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Save vcpkg binary cache
+        if: ${{ !cancelled() && steps.cache-after.outputs.hash != steps.cache-before.outputs.hash }}
+        uses: actions/cache/save@v4
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-${{ matrix.triplet }}-${{ steps.cache-after.outputs.hash }}
+
+      - name: Upload vcpkg logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vcpkg-logs-${{ matrix.preset }}-ort-${{ matrix.ort }}
+          path: ${{ env.VCPKG_ROOT }}/buildtrees/**/*.log
+          if-no-files-found: ignore
 
   python:
     name: Python (ruff, mypy, pytest)
@@ -76,5 +150,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: docker/setup-buildx-action@v3
+
+      # Builds and runs the C++ tests inside the image. The layer that builds the vcpkg packages
+      # only depends on vcpkg.json, so buildx's GitHub cache reuses it until the manifest changes.
       - name: Build image (builds and runs C++ tests)
-        run: docker build -f docker/Dockerfile.cpu -t edge-inspect:cpu .
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile.cpu
+          tags: edge-inspect:cpu
+          push: false
+          cache-from: type=gha,scope=dockerfile-cpu
+          cache-to: type=gha,mode=max,scope=dockerfile-cpu

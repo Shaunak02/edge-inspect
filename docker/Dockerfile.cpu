@@ -4,15 +4,31 @@
 FROM ubuntu:24.04
 
 ARG DEBIAN_FRONTEND=noninteractive
+# curl, zip, unzip, tar, pkg-config: needed by vcpkg to fetch and build packages.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      build-essential cmake ninja-build ca-certificates git \
+      build-essential cmake ninja-build ca-certificates git curl zip unzip tar pkg-config \
  && rm -rf /var/lib/apt/lists/*
 
+ENV VCPKG_ROOT=/opt/vcpkg
 WORKDIR /src
+
+# Dependencies first, in their own layer: it is rebuilt only when the vcpkg manifest changes,
+# not on every source change. vcpkg is checked out at the manifest's builtin-baseline.
+COPY vcpkg.json vcpkg-configuration.json ./
+COPY cmake/triplets cmake/triplets
+RUN baseline=$(sed -n 's/.*"builtin-baseline": *"\([0-9a-f]*\)".*/\1/p' vcpkg.json) \
+ && git init -q "$VCPKG_ROOT" \
+ && git -C "$VCPKG_ROOT" fetch -q --depth 1 https://github.com/microsoft/vcpkg "$baseline" \
+ && git -C "$VCPKG_ROOT" -c advice.detachedHead=false checkout -q FETCH_HEAD \
+ && "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics \
+ && "$VCPKG_ROOT/vcpkg" install --triplet x64-linux-release --x-install-root=/opt/vcpkg_installed \
+ && rm -rf "$VCPKG_ROOT/buildtrees" "$VCPKG_ROOT/downloads" "$VCPKG_ROOT/packages"
+
 COPY . .
 
-RUN cmake --preset linux-dev -DEDGE_WARNINGS_AS_ERRORS=ON \
+# VCPKG_INSTALLED_DIR points at the layer above, so configure finds everything already installed.
+RUN cmake --preset linux-dev -DEDGE_WARNINGS_AS_ERRORS=ON -DVCPKG_INSTALLED_DIR=/opt/vcpkg_installed \
  && cmake --build --preset linux-dev \
  && ctest --preset linux-dev
 

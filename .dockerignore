@@ -11,3 +11,6 @@ runs/
 *.onnx
 *.engine
 *.pt
+third_party/
+.vcpkg-cache/
+models/
