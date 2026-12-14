@@ -205,3 +205,50 @@ Non-obvious choices, newest last. Format: date, decision, why.
   (`i5-7300HQ`), never the host name. The power plan and mains power are recorded (Windows),
   because laptop throttling dominates the tails. The committed run used the "Balanced" plan with
   other programs running: medians are representative, p99 is not.
+
+## 2026-12-14 (M3a: C++ build system)
+
+- **vcpkg in manifest mode, `builtin-baseline` d07e37a (vcpkg master, 2026-12-12).** The baseline
+  pins every port version (OpenCV 4.14.0, gtest 1.18.0, CLI11 2.7.2, spdlog 1.17.0, nlohmann-json
+  3.12.0). vcpkg is a separate clone at that commit (`VCPKG_ROOT`), not a submodule: CI and Docker
+  read the commit from `vcpkg.json`, so there is one source of truth. Locally, vcpkg and its caches
+  live on D: (C: had under 4 GB free).
+- **ONNX Runtime: the official prebuilt release, not the vcpkg port.** Checked: the vcpkg port
+  does provide 1.32.0 (port-version 1), so by the rule "vcpkg only if it has exactly that version"
+  vcpkg would apply. It was overruled (agreed with the owner), because the port builds ORT from
+  source with about 20 vcpkg dependencies (protobuf, abseil, onnx, eigen, re2, ...). That is the same
+  version number but not the same binary as the Python wheel used for the parity runs, and it means
+  about an hour of compiling per cache miss. M4 also needs ORT with CUDA/TensorRT on Colab, which
+  ships as official prebuilt packages. The release archive's SHA-256 (from the GitHub release API)
+  is checked on download (`cmake/FetchONNXRuntime.cmake`). `cmake/FindONNXRuntime.cmake` checks
+  the `VERSION_NUMBER` file (`EXACT 1.32.0`), and a test checks the loaded DLL's version.
+  Windows has an older `onnxruntime.dll` in System32 (WinML); ours is copied next to the
+  executables, which Windows searches first.
+- **OpenCV with `default-features: false`**, plus jpeg, png, highgui (and win32ui on Windows).
+  No GTK on Linux: it would pull a large GUI stack into a headless CI/Docker build. No ffmpeg until
+  M5 needs video files. The port has no switches for the small standard modules (features2d,
+  flann, photo, ...), so they are built but not linked.
+- **OpenCV versions differ: C++ 4.14 (vcpkg has no OpenCV 5), Python 5.1 (opencv-python).** The
+  golden letterbox canvases come from Python. `Golden.OpenCvResizeMatchesPythonOpenCv` checks that
+  this build's `cv::resize(INTER_LINEAR)` reproduces the resized region of every golden canvas
+  bit-exactly. If it ever fails, pin opencv-python to the C++ version and regenerate the golden
+  files.
+- **Linux uses an overlay triplet `x64-linux-release`** (static libraries, Release only): it
+  halves the dependency build time. Debug code linking Release libraries is ABI-safe with GCC. On
+  Windows both configurations are built, because MSVC Debug code cannot link Release C++
+  libraries (`_ITERATOR_DEBUG_LEVEL`/CRT mismatch).
+- **CI binary caching: the `files` provider plus `actions/cache`.** vcpkg's GitHub Actions cache
+  provider (`x-gha`) was removed in 2025. NuGet on GitHub Packages would need a personal access
+  token. The cache folder is restored by prefix and saved only when vcpkg added archives (for
+  example after a baseline update or a runner compiler update, which changes the ABI hash), so
+  unchanged runs do not upload hundreds of MB. vcpkg is fetched as a shallow clone of the baseline
+  commit, which is enough because only the baseline versions are used (tested locally).
+- **Docker builds the vcpkg packages in a layer that depends only on the manifest**
+  (`vcpkg.json`, `vcpkg-configuration.json`, triplets). In CI, buildx's GitHub cache
+  (`type=gha`) keeps that layer, so source changes do not rebuild OpenCV.
+- **Golden-file readers are test code with their own types** (`cpp/tests/golden.hpp`), independent
+  of the engine's future `LetterboxInfo` and detection types, so tests compare the engine against
+  data, not against itself. JSON numbers are read as `double` and cast to `float` (exact).
+  `std::getenv` triggers MSVC's C4996 under `/W4 /WX`, so Windows uses `_dupenv_s`.
+- **`gtest_discover_tests(... DISCOVERY_MODE PRE_TEST)`:** the test executable is listed when ctest
+  runs, after the DLLs have been copied, instead of right after linking.

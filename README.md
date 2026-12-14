@@ -75,13 +75,32 @@ benchmark machine.
 
 ## Build (C++)
 
-Requires CMake >= 3.24, Ninja and a C++17 compiler (MSVC 2022+ or GCC 11+).
+Requires CMake >= 3.24, Ninja, a C++17 compiler (MSVC 2022+ or GCC 11+) and
+[vcpkg](https://learn.microsoft.com/vcpkg/). C++ dependencies (OpenCV, GoogleTest, CLI11, spdlog,
+nlohmann-json) come from vcpkg in manifest mode: `vcpkg.json` lists them and pins all versions
+with `builtin-baseline`. The first configure builds them (OpenCV takes a while); later builds
+reuse vcpkg's binary cache. ONNX Runtime 1.32.0 is the official prebuilt release, downloaded
+and hash-checked by CMake into `third_party/` (or set `ONNXRUNTIME_ROOT` to an extracted copy).
+
+One-time vcpkg setup (any folder works; check out the commit from `vcpkg.json`):
+
+```sh
+git clone https://github.com/microsoft/vcpkg <dir>/vcpkg
+git -C <dir>/vcpkg checkout <builtin-baseline from vcpkg.json>
+<dir>/vcpkg/bootstrap-vcpkg.sh -disableMetrics     # Windows: bootstrap-vcpkg.bat
+export VCPKG_ROOT=<dir>/vcpkg                      # Windows: a user environment variable
+```
+
+Then:
 
 ```sh
 cmake --preset linux-dev        # or windows-dev (from an x64 developer shell, see below)
 cmake --build --preset linux-dev
 ctest --preset linux-dev
 ```
+
+`-DEDGE_WITH_ORT=OFF` builds without ONNX Runtime. Tests that need the exported model are
+skipped unless `EDGE_MODEL_PATH` points to `models/yolo11n.onnx`.
 
 On Windows the build needs the **64-bit** MSVC environment. The default "Developer PowerShell"
 is 32-bit; use the "x64 Native Tools Command Prompt", or in any PowerShell:
