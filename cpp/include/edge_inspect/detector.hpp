@@ -1,6 +1,6 @@
 // Detector: the public API that runs the whole pipeline on an image.
 //
-//   Detector detector(make_ort_backend("models/yolo11n.onnx"));
+//   Detector detector(make_backend("onnxruntime", "models/yolo11n.onnx"));
 //   for (const Detection& d : detector.detect(image)) { ... }
 #pragma once
 

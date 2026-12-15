@@ -318,3 +318,29 @@ Non-obvious choices, newest last. Format: date, decision, why.
 - **Small images are enlarged before drawing** (longer side at least 640 px): on a 200 x 200 image the
   labels would cover the defects.
 - The printed time is one `detect()` call, a rough indication only. M5 does the real benchmark.
+
+## 2026-12-15 (M4a: OpenVINO backend)
+
+- **OpenVINO 2026.5.1 as the official prebuilt archive,** like ONNX Runtime, although the vcpkg port
+  has the same version. The port compiles the whole toolkit; the archive is what users deploy. On
+  Linux the Ubuntu 22.04 package is used everywhere, because it needs the oldest glibc (Colab, CI and
+  Docker all run it).
+- **Backends are created by name** (`make_backend("openvino", ...)`), which replaces the public
+  `make_ort_backend`. Signature and argument checks are shared (`signature.cpp`), so all backends
+  accept and reject the same models with the same messages. `backend_test.cpp` runs every test for
+  every backend in the build.
+- **OpenVINO compiles one model per batch size.** The exported model has a dynamic batch, and
+  OpenVINO is slower with dynamic shapes: median 10.4 ms against 9.7 ms at batch 1 (i5-7300HQ, 3
+  alternating rounds of 150 runs). The backend therefore fixes the batch size before compiling and
+  keeps the result. ONNX Runtime does not gain from a fixed batch (less than 1 %), so it keeps the
+  dynamic model.
+- **float32 is requested explicitly.** On newer CPUs OpenVINO would switch to bf16, and the benchmark
+  would then compare different precisions.
+- **Result:** ONNX Runtime and OpenVINO give identical program output on all 270 test images (670
+  detections; scores to 2 decimals, boxes to 0.1 px).
+- **Runtime libraries.** OpenVINO loads its CPU plugin and ONNX reader by name at run time. On Windows
+  they are copied next to the programs, all of which now go to `<build>/bin` so the files (270 MB in
+  Debug) exist once per build. The Linux archive has no RPATH, so `libtbb.so` would not be found
+  without `setupvars.sh`; our programs carry a `DT_RPATH` instead (`--disable-new-dtags`).
+- **No latency ranking yet.** During these measurements the laptop slowed from about 10 to 16 ms for
+  both engines, probably thermal throttling. M5 needs alternating runs and a check for this.

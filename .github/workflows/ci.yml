@@ -26,16 +26,19 @@ jobs:
             preset: linux-dev
             triplet: x64-linux-release
             ort: "ON"
+            openvino: "ON"
           - name: windows-dev
             os: windows-latest
             preset: windows-dev
             triplet: x64-windows
             ort: "ON"
-          - name: linux-dev, EDGE_WITH_ORT=OFF
+            openvino: "ON"
+          - name: linux-dev, no backends
             os: ubuntu-latest
             preset: linux-dev
             triplet: x64-linux-release
             ort: "OFF"
+            openvino: "OFF"
     defaults:
       run:
         shell: bash
@@ -81,15 +84,17 @@ jobs:
         id: cache-before
         run: echo "hash=$(find .vcpkg-cache -type f | sort | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
 
-      # The official ONNX Runtime release, downloaded by CMake into third_party/.
+      # The official ONNX Runtime and OpenVINO releases, downloaded by CMake into third_party/.
       - if: matrix.ort == 'ON'
         uses: actions/cache@v4
         with:
           path: third_party
-          key: onnxruntime-${{ runner.os }}-${{ hashFiles('cmake/FetchONNXRuntime.cmake') }}
+          key: runtimes-${{ runner.os }}-${{ hashFiles('cmake/Fetch*.cmake') }}
 
       - name: Configure (vcpkg installs the manifest here)
-        run: cmake --preset ${{ matrix.preset }} -DEDGE_WARNINGS_AS_ERRORS=ON -DEDGE_WITH_ORT=${{ matrix.ort }}
+        run: >
+          cmake --preset ${{ matrix.preset }} -DEDGE_WARNINGS_AS_ERRORS=ON
+          -DEDGE_WITH_ORT=${{ matrix.ort }} -DEDGE_WITH_OPENVINO=${{ matrix.openvino }}
 
       - name: Build
         run: cmake --build --preset ${{ matrix.preset }}

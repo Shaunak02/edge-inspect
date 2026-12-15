@@ -4,8 +4,8 @@
 //
 // Results go to stdout, log messages and errors to stderr. Exit code 0: success; 1: error while
 // running; other values: wrong arguments (from CLI11).
+#include "edge_inspect/backend_factory.hpp"
 #include "edge_inspect/detector.hpp"
-#include "edge_inspect/ort_backend.hpp"
 #include "edge_inspect/version.hpp"
 
 #include <CLI/CLI.hpp>
@@ -35,7 +35,8 @@ struct Arguments {
   fs::path output_dir = "out";
   bool no_save = false;
   ei::DetectorOptions detector;
-  ei::OrtOptions ort;
+  std::string backend = ei::available_backends().front();
+  ei::BackendOptions backend_options;
 };
 
 // One output file per image; fails before any work if two images would overwrite each other.
@@ -56,7 +57,8 @@ std::vector<fs::path> output_paths(const Arguments& args) {
 
 void run(const Arguments& args) {
   const std::vector<fs::path> outputs = args.no_save ? std::vector<fs::path>{} : output_paths(args);
-  ei::Detector detector(ei::make_ort_backend(args.model, args.ort), args.detector);
+  ei::Detector detector(ei::make_backend(args.backend, args.model, args.backend_options),
+                        args.detector);
   spdlog::info("loaded {} ({})", args.model.u8string(), detector.backend().name());
   if (!args.no_save) {
     fs::create_directories(args.output_dir);
@@ -93,11 +95,14 @@ int main(int argc, char** argv) {
     cv::utils::logging::setLogLevel(cv::utils::logging::LOG_LEVEL_WARNING);  // no debug chatter
 
     Arguments args;
-    CLI::App app{"Finds steel surface defects in images (YOLO11n, ONNX Runtime CPU)."};
+    CLI::App app{"Finds steel surface defects in images (YOLO11n on the CPU)."};
     argv = app.ensure_utf8(argv);  // Windows: arguments as UTF-8, whatever the system code page
     app.set_version_flag("--version", std::string(ei::version()));
     app.add_option("images", args.images, "Images to inspect (JPEG or PNG)")->required();
     app.add_option("-m,--model", args.model, "Exported .onnx model")->capture_default_str();
+    app.add_option("-b,--backend", args.backend, "Inference engine")
+        ->check(CLI::IsMember(ei::available_backends()))
+        ->capture_default_str();
     app.add_option("-o,--output-dir", args.output_dir, "Folder for images with drawn boxes")
         ->capture_default_str();
     app.add_flag("--no-save", args.no_save, "Only print the results");
@@ -109,7 +114,8 @@ int main(int argc, char** argv) {
         ->capture_default_str();
     app.add_option("--max-det", args.detector.max_det, "Maximum detections per image")
         ->capture_default_str();
-    app.add_option("--threads", args.ort.threads, "CPU threads (0: one per core)")
+    app.add_option("--threads", args.backend_options.threads,
+                   "CPU threads (0: the backend's default)")
         ->check(CLI::NonNegativeNumber)
         ->capture_default_str();
     CLI11_PARSE(app, argc, argv);

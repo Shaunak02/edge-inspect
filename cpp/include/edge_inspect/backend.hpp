@@ -1,4 +1,4 @@
-// Inference backend interface (ONNX Runtime now; OpenVINO and TensorRT in M4).
+// Inference backend interface (implementations: see backend_factory.hpp).
 //
 // A backend only runs the network: float tensor in, float tensor out. Everything around it
 // (letterbox.hpp, postprocess.hpp) is shared, so all backends are compared on equal terms.
@@ -52,6 +52,7 @@ class IBackend {
   // output_size().
   //         Reuse the same vector between calls to avoid reallocating it.
   // Throws std::invalid_argument for bad arguments and std::runtime_error if inference fails.
+  // The first call with a new batch size can be slow (some runtimes compile for each size).
   // Do not call it from several threads at once: not every runtime allows that.
   virtual void infer(const float* input, int batch, std::vector<float>& output) = 0;
 

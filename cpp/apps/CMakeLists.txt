@@ -11,7 +11,7 @@ target_link_libraries(edge_inspect_cli PRIVATE
   spdlog::spdlog
   opencv_imgcodecs
 )
-edge_copy_runtime_dlls(edge_inspect_cli)
+edge_setup_executable(edge_inspect_cli)
 
 # Smoke tests without a model. ctest checks the printed text.
 if(EDGE_BUILD_TESTS)

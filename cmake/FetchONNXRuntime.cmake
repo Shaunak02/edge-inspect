@@ -1,12 +1,13 @@
 # edge_fetch_onnxruntime(<version>)
 # ---------------------------------
-# Downloads the official ONNX Runtime CPU release package for this platform into
-# <source>/third_party/ (gitignored, shared by all build directories), verifies its SHA-256 and
-# sets ONNXRUNTIME_ROOT in the caller's scope. Does nothing if the package is already there.
+# Downloads the official ONNX Runtime CPU release package for this platform and sets
+# ONNXRUNTIME_ROOT in the caller's scope.
 #
 # Only the pinned version below is known: a version bump must add its hashes here (copy them from
 # the "digest" field of the GitHub release API, or compute them from the downloaded archive).
 # See docs/decisions.md (M3a) for why the prebuilt package is used instead of the vcpkg port.
+
+include(FetchArchive)
 
 function(edge_fetch_onnxruntime version)
   if(WIN32 AND CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64")
@@ -28,34 +29,8 @@ function(edge_fetch_onnxruntime version)
   endif()
 
   set(name "onnxruntime-${platform}-${version}")
-  set(third_party "${PROJECT_SOURCE_DIR}/third_party")
-  set(root "${third_party}/${name}")
-  if(NOT EXISTS "${root}/VERSION_NUMBER")
-    set(url "https://github.com/microsoft/onnxruntime/releases/download/v${version}/${name}.${ext}")
-    set(archive "${third_party}/${name}.${ext}")
-    # file(DOWNLOAD) waits forever on a stalled connection unless INACTIVITY_TIMEOUT is set.
-    foreach(attempt RANGE 1 3)
-      message(STATUS "Downloading ONNX Runtime ${version} (attempt ${attempt}/3): ${url}")
-      file(DOWNLOAD "${url}" "${archive}"
-        EXPECTED_HASH SHA256=${hash}
-        TLS_VERIFY ON
-        INACTIVITY_TIMEOUT 60
-        TIMEOUT 1800
-        STATUS status
-      )
-      list(GET status 0 code)
-      if(code EQUAL 0)
-        break()
-      endif()
-      file(REMOVE "${archive}")
-      message(WARNING "Downloading ${url} failed: ${status}")
-    endforeach()
-    if(NOT code EQUAL 0)
-      message(FATAL_ERROR "Could not download ONNX Runtime ${version}; set ONNXRUNTIME_ROOT to an "
-                          "extracted release package instead")
-    endif()
-    file(ARCHIVE_EXTRACT INPUT "${archive}" DESTINATION "${third_party}")
-    file(REMOVE "${archive}")
-  endif()
-  set(ONNXRUNTIME_ROOT "${root}" PARENT_SCOPE)
+  edge_fetch_archive("ONNX Runtime ${version}"
+    "https://github.com/microsoft/onnxruntime/releases/download/v${version}/${name}.${ext}"
+    "${hash}" "${name}" "VERSION_NUMBER")
+  set(ONNXRUNTIME_ROOT "${EDGE_THIRD_PARTY_DIR}/${name}" PARENT_SCOPE)
 endfunction()

@@ -10,7 +10,7 @@ pitted surface, rolled-in scale, scratches) is exported to ONNX and served by a 
 interchangeable backends (ONNX Runtime, OpenVINO, TensorRT). The project publishes an
 accuracy/latency benchmark comparing a laptop CPU with a cloud GPU (T4).
 
-> Status: early development (M0-M3 done: the C++ engine runs on CPU with ONNX Runtime).
+> Status: early development (M4: the C++ engine runs on CPU with ONNX Runtime and OpenVINO).
 
 ## Milestones
 
@@ -99,21 +99,25 @@ cmake --build --preset linux-dev
 ctest --preset linux-dev
 ```
 
-`-DEDGE_WITH_ORT=OFF` builds without ONNX Runtime. Tests that need the exported model are
+`-DEDGE_WITH_OPENVINO=ON` adds the OpenVINO backend (official 2026.5.1 release, also downloaded and
+hash-checked; about 240 MB, 1 GB extracted on Windows). `-DEDGE_THIRD_PARTY_DIR=<dir>` puts the
+downloads on another drive. `-DEDGE_WITH_ORT=OFF` builds without ONNX Runtime. Tests that need the exported model are
 skipped unless `EDGE_MODEL_PATH` points to `models/yolo11n.onnx`.
 
 ### Run it
 
 ```sh
-build/linux-dev/cpp/apps/edge_inspect --model models/yolo11n.onnx photo.jpg
+build/linux-dev/bin/edge_inspect --model models/yolo11n.onnx photo.jpg
 ```
 
 This prints every defect (class, score, box) and saves a copy of the image with the boxes drawn to
-`out/`. `--help` lists the options (thresholds, threads, output folder). The model file is not in
+`out/`. `--backend openvino` selects the engine; `--help` lists all options. Use the `release`
+preset for speed: OpenVINO's debug libraries on Windows need over 10 s to load the model. The model file is not in
 the repository; the Python section below shows how to export it. In C++ code:
 
 ```cpp
-edge_inspect::Detector detector(edge_inspect::make_ort_backend("models/yolo11n.onnx"));
+edge_inspect::Detector detector(
+    edge_inspect::make_backend("onnxruntime", "models/yolo11n.onnx"));
 for (const edge_inspect::Detection& d : detector.detect(image)) { /* d.box, d.score, d.class_id */ }
 ```
 

@@ -2,12 +2,6 @@ cmake_minimum_required(VERSION 3.24)
 
 project(edge_inspect VERSION 0.0.1 LANGUAGES CXX)
 
-# CMake >= 3.27: find_package(ONNXRuntime) also searches the upper-case ONNXRUNTIME_ROOT, which is
-# what FetchONNXRuntime.cmake sets. NEW makes that explicit and silences the dev warning.
-if(POLICY CMP0144)
-  cmake_policy(SET CMP0144 NEW)
-endif()
-
 # ONNX Runtime, OpenVINO and TensorRT only ship 64-bit libraries. Fail early instead of at link time.
 # (Common cause on Windows: the default "Developer PowerShell" sets up the 32-bit x86 toolchain.)
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
@@ -22,8 +16,11 @@ option(EDGE_WITH_ORT "Build the ONNX Runtime backend" ON)
 option(EDGE_WITH_OPENVINO "Build the OpenVINO backend" OFF)
 option(EDGE_WITH_TENSORRT "Build the TensorRT backend" OFF)
 option(EDGE_BUILD_TESTS "Build the unit tests" ON)
-option(EDGE_BUILD_APPS "Build the command-line program (needs EDGE_WITH_ORT)" ON)
+option(EDGE_BUILD_APPS "Build the command-line program (needs at least one backend)" ON)
 option(EDGE_ORT_DOWNLOAD "Download the pinned ONNX Runtime release if it is not found" ON)
+option(EDGE_OPENVINO_DOWNLOAD "Download the pinned OpenVINO release if it is not found" ON)
+set(EDGE_THIRD_PARTY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party" CACHE PATH
+    "Folder for downloaded runtimes (OpenVINO on Windows needs about 1 GB)")
 option(EDGE_WARNINGS_AS_ERRORS "Treat compiler warnings as errors (on in CI)" OFF)
 
 # ---- Global settings ---------------------------------------------------------
@@ -72,8 +69,26 @@ if(EDGE_WITH_ORT)
   message(STATUS "ONNX Runtime ${ONNXRuntime_VERSION}: ${ONNXRuntime_ROOT}")
 endif()
 
+# OpenVINO: also the official prebuilt release. See docs/decisions.md (M4a).
+set(EDGE_OPENVINO_VERSION 2026.5.1)
+if(EDGE_WITH_OPENVINO)
+  find_package(OpenVINO ${EDGE_OPENVINO_VERSION} EXACT CONFIG QUIET COMPONENTS Runtime ONNX)
+  if(NOT OpenVINO_FOUND)
+    if(NOT EDGE_OPENVINO_DOWNLOAD)
+      message(FATAL_ERROR "OpenVINO ${EDGE_OPENVINO_VERSION} not found: set OpenVINO_DIR or "
+                          "EDGE_OPENVINO_DOWNLOAD=ON (or EDGE_WITH_OPENVINO=OFF)")
+    endif()
+    include(FetchOpenVINO)
+    edge_fetch_openvino(${EDGE_OPENVINO_VERSION})
+    find_package(OpenVINO ${EDGE_OPENVINO_VERSION} EXACT CONFIG REQUIRED COMPONENTS Runtime ONNX)
+  endif()
+  message(STATUS "OpenVINO ${OpenVINO_VERSION}: ${OpenVINO_DIR}")
+endif()
+
 # ---- Library -----------------------------------------------------------------
 add_library(edge_inspect STATIC
+  cpp/src/backends/backend_factory.cpp
+  cpp/src/backends/signature.cpp
   cpp/src/detector.cpp
   cpp/src/letterbox.cpp
   cpp/src/postprocess.cpp
@@ -92,17 +107,66 @@ if(EDGE_WITH_ORT)
   target_link_libraries(edge_inspect PRIVATE onnxruntime::onnxruntime)
   target_compile_definitions(edge_inspect PUBLIC EDGE_WITH_ORT=1)
 endif()
+if(EDGE_WITH_OPENVINO)
+  target_sources(edge_inspect PRIVATE cpp/src/backends/openvino_backend.cpp)
+  target_link_libraries(edge_inspect PRIVATE openvino::runtime)
+  target_compile_definitions(edge_inspect PUBLIC EDGE_WITH_OPENVINO=1)
+endif()
 
-# Windows has no RPATH: DLLs must sit next to the executable. vcpkg's toolchain copies its own
-# DLLs (OpenCV, ...); this copies the remaining imported ones (onnxruntime.dll). Note that
-# C:\Windows\System32 contains an older onnxruntime.dll (WinML); the application directory wins.
-function(edge_copy_runtime_dlls target)
-  if(WIN32)
-    add_custom_command(TARGET ${target} POST_BUILD
-      COMMAND ${CMAKE_COMMAND} -E copy_if_different
-              $<TARGET_RUNTIME_DLLS:${target}> $<TARGET_FILE_DIR:${target}>
-      COMMAND_EXPAND_LISTS
+# ---- Runtime libraries of the backends -----------------------------------------
+# All executables go to <build>/bin, so the backends' DLLs are needed only once.
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin")
+
+if(WIN32)
+  # Windows has no RPATH: DLLs must sit next to the executable. vcpkg's toolchain copies its own
+  # (OpenCV, ...); these are the others. Note that C:\Windows\System32 contains an older
+  # onnxruntime.dll (WinML); the application directory wins.
+  set(runtime_dlls "")
+  if(EDGE_WITH_ORT)
+    list(APPEND runtime_dlls "$<TARGET_FILE:onnxruntime::onnxruntime>")
+  endif()
+  if(EDGE_WITH_OPENVINO)
+    # OpenVINO loads the CPU plugin and the ONNX reader by name at run time, from the folder of
+    # openvino.dll, so the linker does not know about them. Debug code needs the debug DLLs:
+    # OpenVINO's C++ API passes std:: types, whose layout differs between the two on MSVC.
+    set(d "$<$<CONFIG:Debug>:d>")
+    set(tbb_d "$<$<CONFIG:Debug>:_debug>")
+    set(tbb_bin "${OpenVINO_DIR}/../3rdparty/tbb/bin")
+    list(APPEND runtime_dlls
+      "$<TARGET_FILE:openvino::runtime>"
+      "$<TARGET_FILE:openvino::frontend::onnx>"
+      "$<TARGET_FILE_DIR:openvino::runtime>/openvino_intel_cpu_plugin${d}.dll"
+      "${tbb_bin}/tbb12${tbb_d}.dll"
+      "${tbb_bin}/tbbbind_2_5${tbb_d}.dll"
     )
+  endif()
+  if(runtime_dlls)
+    set(stamp "${PROJECT_BINARY_DIR}/runtime_dlls.stamp")
+    add_custom_command(OUTPUT "${stamp}"
+      COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different
+              ${runtime_dlls} "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
+      COMMAND ${CMAKE_COMMAND} -E touch "${stamp}"
+      DEPENDS ${runtime_dlls}
+      COMMENT "Copying backend DLLs"
+      VERBATIM
+    )
+    add_custom_target(edge_runtime_dlls DEPENDS "${stamp}")
+  endif()
+endif()
+
+# Call for every executable: makes the backends' shared libraries loadable from the build tree.
+function(edge_setup_executable target)
+  if(TARGET edge_runtime_dlls)
+    add_dependencies(${target} edge_runtime_dlls)
+  endif()
+  if(EDGE_WITH_OPENVINO AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # The archive's libopenvino.so needs libtbb.so but contains no search path. The executable's
+    # DT_RPATH also applies to libraries of libraries; the newer DT_RUNPATH (Ubuntu's default)
+    # does not, hence --disable-new-dtags.
+    set_property(TARGET ${target} APPEND PROPERTY
+      BUILD_RPATH "${OpenVINO_DIR}/../3rdparty/tbb/lib")
+    target_link_options(${target} PRIVATE "LINKER:--disable-new-dtags")
   endif()
 endfunction()
 
@@ -111,6 +175,6 @@ if(EDGE_BUILD_TESTS)
   enable_testing()
   add_subdirectory(cpp/tests)
 endif()
-if(EDGE_BUILD_APPS AND EDGE_WITH_ORT)
+if(EDGE_BUILD_APPS AND (EDGE_WITH_ORT OR EDGE_WITH_OPENVINO))
   add_subdirectory(cpp/apps)
 endif()

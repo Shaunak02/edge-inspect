@@ -1,7 +1,6 @@
-// ONNX Runtime backend: a generated weightless model (runs everywhere, including CI) and the real
-// model compared with the Python results (needs EDGE_MODEL_PATH).
-#include "edge_inspect/ort_backend.hpp"
-
+// The same tests for every backend in this build: a generated weightless model (runs everywhere,
+// including CI) and the real model compared with the Python results (needs EDGE_MODEL_PATH).
+#include "edge_inspect/backend_factory.hpp"
 #include "edge_inspect/letterbox.hpp"
 #include "edge_inspect/postprocess.hpp"
 
@@ -27,12 +26,14 @@ namespace fs = std::filesystem;
 
 // ---- Generated model -----------------------------------------------------------------------
 
-class OrtBackendToy : public ::testing::Test {
+class BackendToy : public ::testing::TestWithParam<std::string> {
  protected:
   void SetUp() override {
     // One file per test: ctest may run tests in parallel.
     const auto* test = ::testing::UnitTest::GetInstance()->current_test_info();
-    path_ = fs::temp_directory_path() / (std::string("edge_inspect_") + test->name() + ".onnx");
+    std::string name = std::string("edge_inspect_") + test->name() + ".onnx";
+    std::replace(name.begin(), name.end(), '/', '_');  // the name is "Test/backend"
+    path_ = fs::temp_directory_path() / name;
   }
   void TearDown() override {
     std::error_code ignored;
@@ -42,10 +43,10 @@ class OrtBackendToy : public ::testing::Test {
   fs::path path_;
 };
 
-TEST_F(OrtBackendToy, ReportsNameAndShape) {
+TEST_P(BackendToy, ReportsNameAndShape) {
   test::write_toy_model(path_);
-  const std::unique_ptr<IBackend> backend = make_ort_backend(path_);
-  EXPECT_EQ(backend->name(), "onnxruntime-cpu");
+  const std::unique_ptr<IBackend> backend = make_backend(GetParam(), path_);
+  EXPECT_EQ(backend->name(), GetParam() + "-cpu");
   const ModelShape& s = backend->shape();
   EXPECT_EQ(s.input_channels, 3);
   EXPECT_EQ(s.input_height, 4);
@@ -56,9 +57,9 @@ TEST_F(OrtBackendToy, ReportsNameAndShape) {
   EXPECT_EQ(s.output_size(), 48U);
 }
 
-TEST_F(OrtBackendToy, RunsDifferentBatchSizesIntoReusedBuffer) {
+TEST_P(BackendToy, RunsDifferentBatchSizesIntoReusedBuffer) {
   test::write_toy_model(path_);
-  const auto backend = make_ort_backend(path_, OrtOptions{1});
+  const auto backend = make_backend(GetParam(), path_, BackendOptions{1});
   std::vector<float> output;
   for (const int batch : {1, 3, 2}) {
     std::vector<float> input(static_cast<std::size_t>(batch) * 48);
@@ -68,9 +69,9 @@ TEST_F(OrtBackendToy, RunsDifferentBatchSizesIntoReusedBuffer) {
   }
 }
 
-TEST_F(OrtBackendToy, FixedBatchModelRejectsOtherBatchSizes) {
+TEST_P(BackendToy, FixedBatchModelRejectsOtherBatchSizes) {
   test::write_toy_model(path_, {{2, 3, 4, 4}, {2, 6, 8}});
-  const auto backend = make_ort_backend(path_);
+  const auto backend = make_backend(GetParam(), path_);
   const std::vector<float> input(3 * 48, 1.0F);
   std::vector<float> output;
   backend->infer(input.data(), 2, output);
@@ -78,10 +79,10 @@ TEST_F(OrtBackendToy, FixedBatchModelRejectsOtherBatchSizes) {
   EXPECT_THROW(backend->infer(input.data(), 3, output), std::invalid_argument);
 }
 
-TEST_F(OrtBackendToy, RejectsInvalidArguments) {
+TEST_P(BackendToy, RejectsInvalidArguments) {
   test::write_toy_model(path_);
-  EXPECT_THROW((void)make_ort_backend(path_, OrtOptions{-1}), std::invalid_argument);
-  const auto backend = make_ort_backend(path_);
+  EXPECT_THROW((void)make_backend(GetParam(), path_, BackendOptions{-1}), std::invalid_argument);
+  const auto backend = make_backend(GetParam(), path_);
   const std::vector<float> input(48);
   std::vector<float> output;
   EXPECT_THROW(backend->infer(nullptr, 1, output), std::invalid_argument);
@@ -89,9 +90,9 @@ TEST_F(OrtBackendToy, RejectsInvalidArguments) {
 }
 
 // The error message of a failed load; empty if the model was accepted.
-std::string load_error(const fs::path& path) {
+std::string load_error(const std::string& backend, const fs::path& path) {
   try {
-    (void)make_ort_backend(path);
+    (void)make_backend(backend, path);
   } catch (const std::runtime_error& e) {
     return e.what();
   }
@@ -102,24 +103,24 @@ void expect_contains(const std::string& text, const std::string& part) {
   EXPECT_NE(text.find(part), std::string::npos) << "'" << part << "' not in '" << text << "'";
 }
 
-TEST_F(OrtBackendToy, RejectsModelsWithAnotherSignature) {
+TEST_P(BackendToy, RejectsModelsWithAnotherSignature) {
   test::write_toy_model(path_, {{-1, 3, 4, 4}, {-1, 6, 8}, test::ToyModel::kDouble});
-  expect_contains(load_error(path_), "input 'x' is not float32");
+  expect_contains(load_error(GetParam(), path_), "input 'x' is not float32");
   test::write_toy_model(path_, {{-1, 3, 16}, {-1, 6, 8}});
-  expect_contains(load_error(path_), "input 'x' has 3 dimensions, expected 4");
+  expect_contains(load_error(GetParam(), path_), "input 'x' has 3 dimensions, expected 4");
   test::write_toy_model(path_, {{-1, 3, 4, 4}, {-1, 48}});
-  expect_contains(load_error(path_), "output 'y' has 2 dimensions, expected 3");
+  expect_contains(load_error(GetParam(), path_), "output 'y' has 2 dimensions, expected 3");
   test::write_toy_model(path_, {{-1, 3, -1, 4}, {-1, 6, 8}});
-  expect_contains(load_error(path_), "input 'x': dimension 2 is not fixed");
+  expect_contains(load_error(GetParam(), path_), "input 'x': dimension 2 is not fixed");
 }
 
-TEST_F(OrtBackendToy, MissingOrCorruptFileNamesThePath) {
+TEST_P(BackendToy, MissingOrCorruptFileNamesThePath) {
   const std::string file = path_.filename().string();
-  expect_contains(load_error(path_), "not found");
-  expect_contains(load_error(path_), file);
+  expect_contains(load_error(GetParam(), path_), "not found");
+  expect_contains(load_error(GetParam(), path_), file);
   std::ofstream(path_) << "not a model";
-  expect_contains(load_error(path_), "cannot load");
-  expect_contains(load_error(path_), file);
+  expect_contains(load_error(GetParam(), path_), "cannot load");
+  expect_contains(load_error(GetParam(), path_), file);
 }
 
 // ---- Real model ----------------------------------------------------------------------------
@@ -130,14 +131,14 @@ constexpr float kRawTol = 1e-3F;  // tests/golden/README.md
 constexpr float kBoxTol = 1e-2F;  // pixels
 constexpr float kScoreTol = 1e-4F;
 
-class OrtBackendModel : public ::testing::Test {
+class BackendModel : public ::testing::TestWithParam<std::string> {
  protected:
   void SetUp() override {
     const auto model = test::model_path_from_env();
     if (!model) {
       GTEST_SKIP() << "EDGE_MODEL_PATH not set";
     }
-    backend_ = make_ort_backend(*model);
+    backend_ = make_backend(GetParam(), *model);
     for (const auto& c : test::load_manifest().detections) {
       if (c.image) {
         cases_.push_back(c);
@@ -150,7 +151,7 @@ class OrtBackendModel : public ::testing::Test {
   std::vector<test::GoldenDetectionCase> cases_;  // those with an image in the repository
 };
 
-TEST_F(OrtBackendModel, ShapeMatchesIoContract) {
+TEST_P(BackendModel, ShapeMatchesIoContract) {
   const ModelShape& s = backend_->shape();
   EXPECT_EQ(s.input_channels, 3);
   EXPECT_EQ(s.input_height, kInputSize);
@@ -159,7 +160,7 @@ TEST_F(OrtBackendModel, ShapeMatchesIoContract) {
   EXPECT_EQ(s.anchors, 1701);
 }
 
-TEST_F(OrtBackendModel, ImageToDetectionsMatchesPython) {
+TEST_P(BackendModel, ImageToDetectionsMatchesPython) {
   const ModelShape& s = backend_->shape();
   std::vector<float> input(s.input_size());
   std::vector<float> output;
@@ -194,7 +195,7 @@ TEST_F(OrtBackendModel, ImageToDetectionsMatchesPython) {
   }
 }
 
-TEST_F(OrtBackendModel, BatchGivesTheSameResultAsSingleImages) {
+TEST_P(BackendModel, BatchGivesTheSameResultAsSingleImages) {
   const ModelShape& s = backend_->shape();
   const std::size_t n = cases_.size();
   std::vector<float> batch_input(n * s.input_size());
@@ -214,6 +215,31 @@ TEST_F(OrtBackendModel, BatchGivesTheSameResultAsSingleImages) {
     max_diff = std::max(max_diff, std::abs(output[i] - singles[i]));
   }
   EXPECT_LE(max_diff, kRawTol);
+}
+
+// ---- Instantiation and factory -------------------------------------------------------------
+
+std::string param_name(const ::testing::TestParamInfo<std::string>& info) { return info.param; }
+
+INSTANTIATE_TEST_SUITE_P(All, BackendToy, ::testing::ValuesIn(available_backends()), param_name);
+INSTANTIATE_TEST_SUITE_P(All, BackendModel, ::testing::ValuesIn(available_backends()), param_name);
+// A build without any backend is allowed; then there is nothing to instantiate.
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(BackendToy);
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(BackendModel);
+
+TEST(BackendFactory, ListsExactlyTheBackendsOfThisBuild) {
+  std::vector<std::string> expected;
+#ifdef EDGE_WITH_ORT
+  expected.emplace_back("onnxruntime");
+#endif
+#ifdef EDGE_WITH_OPENVINO
+  expected.emplace_back("openvino");
+#endif
+  EXPECT_EQ(available_backends(), expected);
+}
+
+TEST(BackendFactory, RejectsUnknownBackend) {
+  EXPECT_THROW((void)make_backend("no-such-backend", "model.onnx"), std::invalid_argument);
 }
 
 }  // namespace

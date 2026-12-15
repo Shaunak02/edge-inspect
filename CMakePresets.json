@@ -14,7 +14,8 @@
       "cacheVariables": {
         "EDGE_WITH_ORT": "ON",
         "EDGE_WITH_OPENVINO": "OFF",
-        "EDGE_WITH_TENSORRT": "OFF"
+        "EDGE_WITH_TENSORRT": "OFF",
+        "CMAKE_POLICY_DEFAULT_CMP0144": "NEW"
       },
       "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake"
     },
