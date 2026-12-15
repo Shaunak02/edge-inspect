@@ -9,6 +9,7 @@
 #include "edge_inspect/version.hpp"
 
 #include <CLI/CLI.hpp>
+#include <nlohmann/json.hpp>
 #include <opencv2/core/utils/logger.hpp>
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/spdlog.h>
@@ -19,6 +20,7 @@
 #include <cstdio>
 #include <exception>
 #include <filesystem>
+#include <fstream>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -34,6 +36,7 @@ struct Arguments {
   std::vector<fs::path> images;
   fs::path output_dir = "out";
   bool no_save = false;
+  fs::path json;  // empty: no JSON file
   ei::DetectorOptions detector;
   std::string backend = ei::available_backends().front();
   ei::BackendOptions backend_options;
@@ -55,6 +58,24 @@ std::vector<fs::path> output_paths(const Arguments& args) {
   return paths;
 }
 
+// Results with full precision, for python -m edge_inspect.compare.
+void write_json(const Arguments& args, std::string_view backend, const nlohmann::json& images) {
+  const nlohmann::json result{{"format_version", 1},
+                              {"backend", backend},
+                              {"model", args.model.filename().u8string()},
+                              {"conf", args.detector.conf},
+                              {"iou", args.detector.iou},
+                              {"max_det", args.detector.max_det},
+                              {"images", images}};
+  std::ofstream file(args.json, std::ios::binary);
+  file << result.dump() << '\n';
+  file.close();
+  if (!file) {
+    throw std::runtime_error("cannot write " + args.json.u8string());
+  }
+  spdlog::info("saved {}", args.json.u8string());
+}
+
 void run(const Arguments& args) {
   const std::vector<fs::path> outputs = args.no_save ? std::vector<fs::path>{} : output_paths(args);
   ei::Detector detector(ei::make_backend(args.backend, args.model, args.backend_options),
@@ -64,6 +85,7 @@ void run(const Arguments& args) {
     fs::create_directories(args.output_dir);
   }
 
+  nlohmann::json json_images = nlohmann::json::array();
   for (std::size_t i = 0; i < args.images.size(); ++i) {
     const cv::Mat image = ei::app::read_image(args.images[i]);
     const auto start = std::chrono::steady_clock::now();
@@ -73,16 +95,24 @@ void run(const Arguments& args) {
 
     std::printf("%s: %zu defect(s), %.1f ms\n", args.images[i].u8string().c_str(), dets.size(),
                 elapsed.count());
+    nlohmann::json rows = nlohmann::json::array();
     for (const ei::Detection& d : dets) {
+      rows.push_back({d.box[0], d.box[1], d.box[2], d.box[3], d.score, d.class_id});
       std::printf("  %-16s %.2f  box x1=%.1f y1=%.1f x2=%.1f y2=%.1f\n",
                   ei::app::class_label(d.class_id).c_str(), static_cast<double>(d.score),
                   static_cast<double>(d.box[0]), static_cast<double>(d.box[1]),
                   static_cast<double>(d.box[2]), static_cast<double>(d.box[3]));
     }
+    json_images.push_back({{"file", args.images[i].filename().u8string()},
+                           {"ms", elapsed.count()},
+                           {"detections", rows}});
     if (!args.no_save) {
       ei::app::write_png(outputs[i], ei::app::draw_detections(image, dets));
       spdlog::info("saved {}", outputs[i].u8string());
     }
+  }
+  if (!args.json.empty()) {
+    write_json(args, detector.backend().name(), json_images);
   }
 }
 
@@ -95,7 +125,7 @@ int main(int argc, char** argv) {
     cv::utils::logging::setLogLevel(cv::utils::logging::LOG_LEVEL_WARNING);  // no debug chatter
 
     Arguments args;
-    CLI::App app{"Finds steel surface defects in images (YOLO11n on the CPU)."};
+    CLI::App app{"Finds steel surface defects in images (YOLO11n)."};
     argv = app.ensure_utf8(argv);  // Windows: arguments as UTF-8, whatever the system code page
     app.set_version_flag("--version", std::string(ei::version()));
     app.add_option("images", args.images, "Images to inspect (JPEG or PNG)")->required();
@@ -106,6 +136,9 @@ int main(int argc, char** argv) {
     app.add_option("-o,--output-dir", args.output_dir, "Folder for images with drawn boxes")
         ->capture_default_str();
     app.add_flag("--no-save", args.no_save, "Only print the results");
+    app.add_option("--json", args.json, "Also write the results to this JSON file");
+    app.add_option("--engine-cache", args.backend_options.engine_cache_dir,
+                   "Folder for compiled TensorRT engines, to start faster next time");
     app.add_option("--conf", args.detector.conf, "Minimum score")
         ->check(CLI::Range(0.0, 1.0))
         ->capture_default_str();

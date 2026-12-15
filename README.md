@@ -10,7 +10,8 @@ pitted surface, rolled-in scale, scratches) is exported to ONNX and served by a 
 interchangeable backends (ONNX Runtime, OpenVINO, TensorRT). The project publishes an
 accuracy/latency benchmark comparing a laptop CPU with a cloud GPU (T4).
 
-> Status: early development (M4: the C++ engine runs on CPU with ONNX Runtime and OpenVINO).
+> Status: early development (M4: the C++ engine runs on CPU with ONNX Runtime and OpenVINO; the GPU
+> backends are written but not yet measured).
 
 ## Milestones
 
@@ -104,6 +105,23 @@ hash-checked; about 240 MB, 1 GB extracted on Windows). `-DEDGE_THIRD_PARTY_DIR=
 downloads on another drive. `-DEDGE_WITH_ORT=OFF` builds without ONNX Runtime. Tests that need the exported model are
 skipped unless `EDGE_MODEL_PATH` points to `models/yolo11n.onnx`.
 
+### GPU backends (Linux, NVIDIA)
+
+Two more backends need an NVIDIA GPU with driver 580 or newer (CUDA 13):
+
+| CMake option | Backend name | Needs |
+|---|---|---|
+| `-DEDGE_ORT_CUDA=ON` | `onnxruntime-cuda` | CUDA 13 and cuDNN 9 libraries at run time (ONNX Runtime's GPU package is downloaded) |
+| `-DEDGE_WITH_TENSORRT=ON` | `tensorrt` | TensorRT 11: `libnvinfer-dev` and `libnvonnxparsers-dev` from NVIDIA's apt repository, and the CUDA headers and runtime |
+
+[notebooks/02_gpu_backends_colab.ipynb](notebooks/02_gpu_backends_colab.ipynb) installs all of this
+on a Colab T4, runs the tests and compares every backend with the CPU. The GPU tests only run when
+`EDGE_TEST_GPU` is set.
+
+TensorRT compiles the model for the GPU at start-up; `--engine-cache <dir>` keeps the result for the
+next start. For half precision, use an FP16 model:
+`python -m edge_inspect.fp16` writes `models/yolo11n.fp16.onnx`.
+
 ### Run it
 
 ```sh
@@ -149,6 +167,7 @@ pip install -e ".[dev,train,export]"
 python -m edge_inspect.evaluate --weights models/yolo11n.pt --model-name yolo11n --split val
 python -m edge_inspect.export --weights models/yolo11n.pt   # -> models/yolo11n.onnx, model.json
 python -m edge_inspect.parity    # -> benchmarks/results/parity_onnx.json
+python -m edge_inspect.fp16      # -> models/yolo11n.fp16.onnx (for TensorRT)
 python -m edge_inspect.golden    # -> tests/golden/ (reference data for the C++ tests)
 python -m edge_inspect.bench     # -> benchmarks/results/latency_python_<cpu>.json
 ```

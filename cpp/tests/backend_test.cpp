@@ -24,11 +24,22 @@ namespace {
 
 namespace fs = std::filesystem;
 
+bool is_gpu(const std::string& backend) {
+  return backend == "onnxruntime-cuda" || backend == "tensorrt";
+}
+
+// GPU backends can be compiled on machines without a GPU (CI does), so their tests must be asked
+// for. Use as: if (skip_gpu(GetParam())) GTEST_SKIP() << ...
+bool skip_gpu(const std::string& backend) { return is_gpu(backend) && !test::env("EDGE_TEST_GPU"); }
+
 // ---- Generated model -----------------------------------------------------------------------
 
 class BackendToy : public ::testing::TestWithParam<std::string> {
  protected:
   void SetUp() override {
+    if (skip_gpu(GetParam())) {
+      GTEST_SKIP() << "EDGE_TEST_GPU not set";
+    }
     // One file per test: ctest may run tests in parallel.
     const auto* test = ::testing::UnitTest::GetInstance()->current_test_info();
     std::string name = std::string("edge_inspect_") + test->name() + ".onnx";
@@ -46,7 +57,7 @@ class BackendToy : public ::testing::TestWithParam<std::string> {
 TEST_P(BackendToy, ReportsNameAndShape) {
   test::write_toy_model(path_);
   const std::unique_ptr<IBackend> backend = make_backend(GetParam(), path_);
-  EXPECT_EQ(backend->name(), GetParam() + "-cpu");
+  EXPECT_EQ(backend->name(), is_gpu(GetParam()) ? GetParam() : GetParam() + "-cpu");
   const ModelShape& s = backend->shape();
   EXPECT_EQ(s.input_channels, 3);
   EXPECT_EQ(s.input_height, 4);
@@ -104,6 +115,12 @@ void expect_contains(const std::string& text, const std::string& part) {
 }
 
 TEST_P(BackendToy, RejectsModelsWithAnotherSignature) {
+  if (GetParam() == "tensorrt") {
+    // TensorRT's parser may refuse such a model itself, with a message of its own.
+    test::write_toy_model(path_, {{-1, 3, 16}, {-1, 6, 8}});
+    EXPECT_FALSE(load_error(GetParam(), path_).empty());
+    return;
+  }
   test::write_toy_model(path_, {{-1, 3, 4, 4}, {-1, 6, 8}, test::ToyModel::kDouble});
   expect_contains(load_error(GetParam(), path_), "input 'x' is not float32");
   test::write_toy_model(path_, {{-1, 3, 16}, {-1, 6, 8}});
@@ -125,15 +142,24 @@ TEST_P(BackendToy, MissingOrCorruptFileNamesThePath) {
 
 // ---- Real model ----------------------------------------------------------------------------
 
-// Tolerances for the real model. The golden outputs come from the same ONNX Runtime version, but
-// its kernels depend on the CPU's instruction set, so other machines may differ slightly.
-constexpr float kRawTol = 1e-3F;  // tests/golden/README.md
-constexpr float kBoxTol = 1e-2F;  // pixels
-constexpr float kScoreTol = 1e-4F;
+// Tolerances for the real model. The golden outputs come from ONNX Runtime on a CPU. Its kernels
+// depend on the CPU's instruction set, so other machines may differ slightly. GPUs add numbers in
+// another order, which changes more digits (coordinates go up to 288, so 0.1 is 0.03 %).
+struct Tolerance {
+  float raw;  // any value of the raw output (tests/golden/README.md)
+  float box;  // pixels
+  float score;
+};
+Tolerance tolerance(const std::string& backend) {
+  return is_gpu(backend) ? Tolerance{0.1F, 0.1F, 1e-3F} : Tolerance{1e-3F, 1e-2F, 1e-4F};
+}
 
 class BackendModel : public ::testing::TestWithParam<std::string> {
  protected:
   void SetUp() override {
+    if (skip_gpu(GetParam())) {
+      GTEST_SKIP() << "EDGE_TEST_GPU not set";
+    }
     const auto model = test::model_path_from_env();
     if (!model) {
       GTEST_SKIP() << "EDGE_MODEL_PATH not set";
@@ -177,7 +203,7 @@ TEST_P(BackendModel, ImageToDetectionsMatchesPython) {
       ASSERT_TRUE(std::isfinite(output[i]));
       max_diff = std::max(max_diff, std::abs(output[i] - raw[i]));
     }
-    EXPECT_LE(max_diff, kRawTol);
+    EXPECT_LE(max_diff, tolerance(GetParam()).raw);
     RecordProperty("max_raw_diff_" + c.name, std::to_string(max_diff));
 
     std::vector<Detection> dets = nms(decode(output.data(), s.output_channels, s.anchors));
@@ -187,9 +213,11 @@ TEST_P(BackendModel, ImageToDetectionsMatchesPython) {
     ASSERT_EQ(dets.size(), expected.size());
     for (std::size_t i = 0; i < dets.size(); ++i) {
       EXPECT_EQ(dets[i].class_id, expected[i].class_id) << "detection " << i;
-      EXPECT_NEAR(dets[i].score, expected[i].score, kScoreTol) << "detection " << i;
+      EXPECT_NEAR(dets[i].score, expected[i].score, tolerance(GetParam()).score)
+          << "detection " << i;
       for (std::size_t k = 0; k < 4; ++k) {
-        EXPECT_NEAR(dets[i].box[k], expected[i].box[k], kBoxTol) << "detection " << i;
+        EXPECT_NEAR(dets[i].box[k], expected[i].box[k], tolerance(GetParam()).box)
+            << "detection " << i;
       }
     }
   }
@@ -214,12 +242,17 @@ TEST_P(BackendModel, BatchGivesTheSameResultAsSingleImages) {
   for (std::size_t i = 0; i < output.size(); ++i) {
     max_diff = std::max(max_diff, std::abs(output[i] - singles[i]));
   }
-  EXPECT_LE(max_diff, kRawTol);
+  EXPECT_LE(max_diff, tolerance(GetParam()).raw);
 }
 
 // ---- Instantiation and factory -------------------------------------------------------------
 
-std::string param_name(const ::testing::TestParamInfo<std::string>& info) { return info.param; }
+// Test names may only contain letters, digits and '_'.
+std::string param_name(const ::testing::TestParamInfo<std::string>& info) {
+  std::string name = info.param;
+  std::replace(name.begin(), name.end(), '-', '_');
+  return name;
+}
 
 INSTANTIATE_TEST_SUITE_P(All, BackendToy, ::testing::ValuesIn(available_backends()), param_name);
 INSTANTIATE_TEST_SUITE_P(All, BackendModel, ::testing::ValuesIn(available_backends()), param_name);
@@ -234,6 +267,12 @@ TEST(BackendFactory, ListsExactlyTheBackendsOfThisBuild) {
 #endif
 #ifdef EDGE_WITH_OPENVINO
   expected.emplace_back("openvino");
+#endif
+#ifdef EDGE_ORT_CUDA
+  expected.emplace_back("onnxruntime-cuda");
+#endif
+#ifdef EDGE_WITH_TENSORRT
+  expected.emplace_back("tensorrt");
 #endif
   EXPECT_EQ(available_backends(), expected);
 }

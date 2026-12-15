@@ -9,6 +9,10 @@ namespace edge_inspect::detail {
 
 [[nodiscard]] std::unique_ptr<IBackend> make_ort_backend(const std::filesystem::path& model,
                                                          const BackendOptions& options);
+[[nodiscard]] std::unique_ptr<IBackend> make_ort_cuda_backend(const std::filesystem::path& model,
+                                                              const BackendOptions& options);
+[[nodiscard]] std::unique_ptr<IBackend> make_tensorrt_backend(const std::filesystem::path& model,
+                                                              const BackendOptions& options);
 [[nodiscard]] std::unique_ptr<IBackend> make_openvino_backend(const std::filesystem::path& model,
                                                               const BackendOptions& options);
 

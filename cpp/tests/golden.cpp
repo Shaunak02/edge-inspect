@@ -168,18 +168,18 @@ cv::Mat read_png(const fs::path& path) {
   return img;
 }
 
-std::optional<fs::path> model_path_from_env() {
+std::optional<std::string> env(const char* name) {
 #ifdef _MSC_VER
   // std::getenv is flagged as unsafe by MSVC (C4996); _dupenv_s is the documented replacement.
   char* value = nullptr;
   std::size_t length = 0;
-  if (_dupenv_s(&value, &length, "EDGE_MODEL_PATH") != 0 || value == nullptr) {
+  if (_dupenv_s(&value, &length, name) != 0 || value == nullptr) {
     return std::nullopt;
   }
   std::string text(value);
   std::free(value);
 #else
-  const char* value = std::getenv("EDGE_MODEL_PATH");
+  const char* value = std::getenv(name);
   if (value == nullptr) {
     return std::nullopt;
   }
@@ -188,7 +188,12 @@ std::optional<fs::path> model_path_from_env() {
   if (text.empty()) {
     return std::nullopt;
   }
-  return fs::path(text);
+  return text;
+}
+
+std::optional<fs::path> model_path_from_env() {
+  const auto value = env("EDGE_MODEL_PATH");
+  return value ? std::optional<fs::path>(*value) : std::nullopt;
 }
 
 }  // namespace edge_inspect::test

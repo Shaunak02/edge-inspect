@@ -344,3 +344,41 @@ Non-obvious choices, newest last. Format: date, decision, why.
   without `setupvars.sh`; our programs carry a `DT_RPATH` instead (`--disable-new-dtags`).
 - **No latency ranking yet.** During these measurements the laptop slowed from about 10 to 16 ms for
   both engines, probably thermal throttling. M5 needs alternating runs and a check for this.
+
+## 2026-12-15 (M4b: ONNX Runtime CUDA and TensorRT backends)
+
+- **Versions follow Colab,** the only GPU machine of the project: CUDA 13, TensorRT 11.5, ONNX Runtime
+  1.32.0 in its `gpu_cuda13` package (the same version as on the CPU). The T4 (Turing) is still
+  supported by TensorRT 11.5.
+- **The precision comes from the model file.** TensorRT 11 only builds strongly typed networks; the
+  FP16 switch of older versions is gone. `edge_inspect.fp16` therefore writes a second model,
+  `yolo11n.fp16.onnx`. Input and output stay float32, so the C++ code is the same for both. INT8
+  works the same way but needs calibration and an accuracy check, so it is a separate step (M4c).
+- **The whole network is FP16.** Keeping the final box arithmetic in float32 was tried and did not
+  help (270 test images, ONNX Runtime CPU):
+
+  | Model | mAP50 | mAP50-95 |
+  |---|---|---|
+  | FP32 | 0.7751 | 0.4609 |
+  | FP16 | 0.7742 | 0.4597 |
+  | FP16, box arithmetic in FP32 | 0.7741 | 0.4588 |
+
+  At the default thresholds, 669 of 670 FP32 detections have a partner in the FP16 run.
+- **TensorRT builds one engine per batch size,** like the OpenVINO backend. Engines can be cached on
+  disk. The file name contains the model's hash, the batch size, the TensorRT version and the GPU,
+  because an engine is only valid for that combination. An unreadable cache file is rebuilt.
+- **`infer()` copies through ordinary memory and waits for the GPU.** This keeps `IBackend` the same
+  for every engine. Pinned memory or overlapping copies are possible optimizations, to be decided
+  with measurements in M5.
+- **Our own `FindTensorRT.cmake`:** TensorRT's CMake package requires all its optional parts, and
+  CMake's `FindCUDAToolkit` requires the `nvcc` compiler. The project needs neither.
+- **CI compiles the GPU code but cannot run it.** GitHub's standard runners have no GPU. The job
+  downloads only NVIDIA's headers and uses empty stand-ins for TensorRT's 2 GB library. The tests run
+  on Colab (`EDGE_TEST_GPU=1`), so a GPU failure is only seen there.
+- **GPU tolerances are wider** than on the CPU (raw output and boxes 0.1 px, scores 1e-3), because GPU
+  kernels add numbers in another order. They were chosen before the first GPU run.
+- **`edge_inspect --json` and `edge_inspect.compare`** check whole programs against each other with the
+  matching rule of the parity check (IoU > 0.99, score difference < 1e-3). On the laptop, OpenVINO
+  matches ONNX Runtime for all 670 detections (largest score difference 3.1e-6).
+- **Colab has CUDA 12 and 13 libraries with the same file names.** The notebook installs the ones ONNX
+  Runtime asks for into a separate folder and searches it first.

@@ -1,4 +1,5 @@
 find_package(CLI11 CONFIG REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
 find_package(spdlog CONFIG REQUIRED)
 
 # The library target is already called edge_inspect, so only the file gets that name.
@@ -8,6 +9,7 @@ target_link_libraries(edge_inspect_cli PRIVATE
   edge_inspect
   edge_warnings
   CLI11::CLI11
+  nlohmann_json::nlohmann_json
   spdlog::spdlog
   opencv_imgcodecs
 )

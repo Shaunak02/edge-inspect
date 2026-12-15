@@ -20,6 +20,12 @@ const std::vector<Entry>& registry() {
 #ifdef EDGE_WITH_OPENVINO
       {"openvino", detail::make_openvino_backend},
 #endif
+#ifdef EDGE_ORT_CUDA
+      {"onnxruntime-cuda", detail::make_ort_cuda_backend},
+#endif
+#ifdef EDGE_WITH_TENSORRT
+      {"tensorrt", detail::make_tensorrt_backend},
+#endif
   };
   return entries;
 }

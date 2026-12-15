@@ -123,6 +123,49 @@ jobs:
           path: ${{ env.VCPKG_ROOT }}/buildtrees/**/*.log
           if-no-files-found: ignore
 
+  # The GPU backends cannot run here (no GPU), but they must compile. TensorRT's library is 2 GB, so
+  # only its headers are downloaded; CMake gets empty stand-ins for the libraries. Building our
+  # static library does not link. The GPU tests run in notebooks/02_gpu_backends_colab.ipynb.
+  gpu-compile:
+    name: C++ (GPU backends, compile only)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: lukka/get-cmake@latest
+
+      - name: Get TensorRT and CUDA headers from NVIDIA's apt repository
+        run: |
+          repo=https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64
+          curl -fsSLO "$repo/cuda-keyring_1.1-1_all.deb"
+          sudo dpkg -i cuda-keyring_1.1-1_all.deb
+          sudo apt-get update
+          trt=11.5.0.63-1+cuda13.5
+          apt-get download "libnvinfer-headers-dev=$trt" \
+            "libnvinfer-safe-headers-dev=$trt" "libnvonnxparsers-dev=$trt" \
+            cuda-cudart-13-0=13.0.96-1 cuda-cudart-dev-13-0=13.0.96-1 cuda-crt-13-0=13.0.88-1
+          for deb in libnv*.deb cuda-c*-13-0_*.deb; do dpkg -x "$deb" gpu; done
+          mkdir stubs
+          for lib in nvinfer nvonnxparser; do
+            echo | gcc -shared -x c - -o "stubs/lib$lib.so"
+          done
+
+      - name: Compile the library with both GPU backends
+        run: |
+          cuda=$PWD/gpu/usr/local/cuda-13.0/targets/x86_64-linux
+          inc=$PWD/gpu/usr/include/x86_64-linux-gnu
+          # Only the library: no OpenCV build from vcpkg, Ubuntu's OpenCV is enough to compile.
+          sudo apt-get install -y --no-install-recommends libopencv-dev
+          cmake -S . -B build/gpu -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DEDGE_WARNINGS_AS_ERRORS=ON -DEDGE_BUILD_TESTS=OFF -DEDGE_BUILD_APPS=OFF \
+            -DEDGE_ORT_CUDA=ON -DEDGE_WITH_TENSORRT=ON \
+            -DTensorRT_INCLUDE_DIR="$inc" -DTensorRT_PARSER_INCLUDE_DIR="$inc" \
+            -DTensorRT_LIBRARY="$PWD/stubs/libnvinfer.so" \
+            -DTensorRT_PARSER_LIBRARY="$PWD/stubs/libnvonnxparser.so" \
+            -DTensorRT_CUDA_INCLUDE_DIR="$cuda/include" \
+            -DTensorRT_CUDART_LIBRARY="$(ls "$cuda"/lib/libcudart.so.13* | head -1)"
+          cmake --build build/gpu
+
   python:
     name: Python (ruff, mypy, pytest)
     runs-on: ubuntu-latest

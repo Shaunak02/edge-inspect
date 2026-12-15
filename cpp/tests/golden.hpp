@@ -87,6 +87,9 @@ struct GoldenManifest {
 // Reads a PNG unchanged (1 channel stays 1 channel). Throws if it cannot be read.
 [[nodiscard]] cv::Mat read_png(const std::filesystem::path& path);
 
+// Value of an environment variable; empty if it is not set or has no text.
+[[nodiscard]] std::optional<std::string> env(const char* name);
+
 // Value of the environment variable EDGE_MODEL_PATH, if set and non-empty. Tests that need
 // models/yolo11n.onnx call GTEST_SKIP() when this is empty (the model is never committed).
 [[nodiscard]] std::optional<std::filesystem::path> model_path_from_env();
