@@ -2,6 +2,7 @@ find_package(GTest CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 
 add_executable(edge_inspect_tests
+  detector_test.cpp
   golden.cpp
   golden_test.cpp
   headers_test.cpp
@@ -27,16 +28,7 @@ target_compile_definitions(edge_inspect_tests PRIVATE
   EDGE_GOLDEN_DIR="${PROJECT_SOURCE_DIR}/tests/golden"
 )
 
-# Windows has no RPATH: DLLs must sit next to the executable. vcpkg's toolchain copies its own
-# DLLs (OpenCV, ...); this copies the remaining imported ones (onnxruntime.dll). Note that
-# C:\Windows\System32 contains an older onnxruntime.dll (WinML); the application directory wins.
-if(WIN32)
-  add_custom_command(TARGET edge_inspect_tests POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            $<TARGET_RUNTIME_DLLS:edge_inspect_tests> $<TARGET_FILE_DIR:edge_inspect_tests>
-    COMMAND_EXPAND_LISTS
-  )
-endif()
+edge_copy_runtime_dlls(edge_inspect_tests)
 
 include(GoogleTest)
 # PRE_TEST: list the tests when ctest runs, after all DLLs are in place.

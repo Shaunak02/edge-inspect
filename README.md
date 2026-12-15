@@ -10,7 +10,7 @@ pitted surface, rolled-in scale, scratches) is exported to ONNX and served by a 
 interchangeable backends (ONNX Runtime, OpenVINO, TensorRT). The project publishes an
 accuracy/latency benchmark comparing a laptop CPU with a cloud GPU (T4).
 
-> Status: early development (milestone M3, C++ inference engine with ONNX Runtime).
+> Status: early development (M0-M3 done: the C++ engine runs on CPU with ONNX Runtime).
 
 ## Milestones
 
@@ -19,7 +19,7 @@ accuracy/latency benchmark comparing a laptop CPU with a cloud GPU (T4).
 | M0 | Repository skeleton, build, tests, CI | done |
 | M1 | Data preparation and training (Colab) | done |
 | M2 | ONNX export and Python/ONNX parity check | done |
-| M3 | C++ inference engine with ONNX Runtime (CPU) | |
+| M3 | C++ inference engine with ONNX Runtime (CPU) | done |
 | M4 | OpenVINO (CPU) and ONNX Runtime CUDA / TensorRT FP16/INT8 (T4) | |
 | M5 | Threaded pipeline and benchmark | |
 | M6 | README, demo GIF, release v0.1 | |
@@ -101,6 +101,23 @@ ctest --preset linux-dev
 
 `-DEDGE_WITH_ORT=OFF` builds without ONNX Runtime. Tests that need the exported model are
 skipped unless `EDGE_MODEL_PATH` points to `models/yolo11n.onnx`.
+
+### Run it
+
+```sh
+build/linux-dev/cpp/apps/edge_inspect --model models/yolo11n.onnx photo.jpg
+```
+
+This prints every defect (class, score, box) and saves a copy of the image with the boxes drawn to
+`out/`. `--help` lists the options (thresholds, threads, output folder). The model file is not in
+the repository; the Python section below shows how to export it. In C++ code:
+
+```cpp
+edge_inspect::Detector detector(edge_inspect::make_ort_backend("models/yolo11n.onnx"));
+for (const edge_inspect::Detection& d : detector.detect(image)) { /* d.box, d.score, d.class_id */ }
+```
+
+### Windows developer shell
 
 On Windows the build needs the **64-bit** MSVC environment. The default "Developer PowerShell"
 is 32-bit; use the "x64 Native Tools Command Prompt", or in any PowerShell:

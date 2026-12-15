@@ -126,7 +126,7 @@ class OrtBackend final : public IBackend {
 std::unique_ptr<IBackend> make_ort_backend(const std::filesystem::path& model,
                                            const OrtOptions& options) {
   if (!std::filesystem::is_regular_file(model)) {
-    throw std::runtime_error("model file not found: " + model.string());
+    throw std::runtime_error("model file not found: " + model.u8string());
   }
   try {
     return std::make_unique<OrtBackend>(model, options);
@@ -134,7 +134,7 @@ std::unique_ptr<IBackend> make_ort_backend(const std::filesystem::path& model,
     throw;  // bad options: the caller's mistake, not a problem with the file
   } catch (const std::exception& e) {
     // Ort::Exception or a failed signature check: add which file it was.
-    throw std::runtime_error("cannot load " + model.string() + ": " + e.what());
+    throw std::runtime_error("cannot load " + model.u8string() + ": " + e.what());
   }
 }
 

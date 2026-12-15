@@ -22,6 +22,7 @@ option(EDGE_WITH_ORT "Build the ONNX Runtime backend" ON)
 option(EDGE_WITH_OPENVINO "Build the OpenVINO backend" OFF)
 option(EDGE_WITH_TENSORRT "Build the TensorRT backend" OFF)
 option(EDGE_BUILD_TESTS "Build the unit tests" ON)
+option(EDGE_BUILD_APPS "Build the command-line program (needs EDGE_WITH_ORT)" ON)
 option(EDGE_ORT_DOWNLOAD "Download the pinned ONNX Runtime release if it is not found" ON)
 option(EDGE_WARNINGS_AS_ERRORS "Treat compiler warnings as errors (on in CI)" OFF)
 
@@ -73,6 +74,7 @@ endif()
 
 # ---- Library -----------------------------------------------------------------
 add_library(edge_inspect STATIC
+  cpp/src/detector.cpp
   cpp/src/letterbox.cpp
   cpp/src/postprocess.cpp
   cpp/src/version.cpp
@@ -91,8 +93,24 @@ if(EDGE_WITH_ORT)
   target_compile_definitions(edge_inspect PUBLIC EDGE_WITH_ORT=1)
 endif()
 
-# ---- Tests -------------------------------------------------------------------
+# Windows has no RPATH: DLLs must sit next to the executable. vcpkg's toolchain copies its own
+# DLLs (OpenCV, ...); this copies the remaining imported ones (onnxruntime.dll). Note that
+# C:\Windows\System32 contains an older onnxruntime.dll (WinML); the application directory wins.
+function(edge_copy_runtime_dlls target)
+  if(WIN32)
+    add_custom_command(TARGET ${target} POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different
+              $<TARGET_RUNTIME_DLLS:${target}> $<TARGET_FILE_DIR:${target}>
+      COMMAND_EXPAND_LISTS
+    )
+  endif()
+endfunction()
+
+# ---- Tests and apps ----------------------------------------------------------
 if(EDGE_BUILD_TESTS)
   enable_testing()
   add_subdirectory(cpp/tests)
+endif()
+if(EDGE_BUILD_APPS AND EDGE_WITH_ORT)
+  add_subdirectory(cpp/apps)
 endif()

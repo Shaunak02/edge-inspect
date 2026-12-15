@@ -301,3 +301,20 @@ Non-obvious choices, newest last. Format: date, decision, why.
 - **The tests do not use GoogleMock.** vcpkg's `gmock.dll` contains its own copy of GoogleTest. With
   both DLLs linked on Windows, tests register in one copy while `gtest_main` runs the other, and
   the executable reports no tests.
+
+## 2026-12-15 (M3d: Detector and command-line program)
+
+- **`Detector` receives its backend from outside** (dependency injection) instead of creating it
+  from a model path. It does not depend on ONNX Runtime, M4 adds backends without changing it, and
+  tests pass a fake backend that replays the golden raw outputs. So CI checks the whole pipeline
+  exactly, without the trained model.
+- **Class names are a constant in C++** (`class_names.hpp`): the project has one dataset, and the
+  engine should not need a second file next to the model. Unknown ids are shown as "class N".
+- **The program is built only with `EDGE_WITH_ORT=ON`** (its only backend until M4). The CMake target
+  is `edge_inspect_cli` because the library target is already named `edge_inspect`.
+- **Results go to stdout, logs to stderr**, so the output can be piped. Image files are read and
+  written through `std::filesystem::path` plus `cv::imdecode`/`imencode`, because `cv::imread` fails
+  on Windows for names outside the system code page.
+- **Small images are enlarged before drawing** (longer side at least 640 px): on a 200 x 200 image the
+  labels would cover the defects.
+- The printed time is one `detect()` call, a rough indication only. M5 does the real benchmark.
