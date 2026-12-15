@@ -252,3 +252,26 @@ Non-obvious choices, newest last. Format: date, decision, why.
   `std::getenv` triggers MSVC's C4996 under `/W4 /WX`, so Windows uses `_dupenv_s`.
 - **`gtest_discover_tests(... DISCOVERY_MODE PRE_TEST)`:** the test executable is listed when ctest
   runs, after the DLLs have been copied, instead of right after linking.
+
+## 2026-12-15 (M3b: letterbox and postprocessing in C++)
+
+- **Change of working mode:** the owner is new to C++ and asked Claude to write the remaining code,
+  including the core pieces that CLAUDE.md originally reserved for the owner. CLAUDE.md is updated;
+  the code carries comments on every non-obvious line instead.
+- **Exact equality against the golden files, no tolerance.** The C++ code repeats the reference's
+  float32 operations in the same order, and x86-64 compilers neither keep excess precision nor fuse
+  multiply-adds by default, so all 8 detection cases (predict and val thresholds, input and
+  original space) and all 7 letterbox canvases match bit for bit on MSVC.
+- **unletterbox divides in float32 by the gain cast to float**, because NumPy 2 converts the Python
+  float scalar to float32 before dividing a float32 array (NEP 50). Measured on 100,000 random
+  coordinates: dividing in double and rounding afterwards differs in the last bit for 19-28 % of
+  values, depending on the gain.
+- **NMS uses `std::stable_sort` on the candidates** (decode keeps anchor order), which reproduces
+  the reference's tie rule (equal scores: lower anchor index first). It only scans later entries
+  for suppression: earlier ones are already kept or suppressed. O(n^2) is fine: at most 1701
+  candidates (in practice a few hundred at conf 0.001).
+- **API:** `letterbox()` returns the canvas and writes `LetterboxInfo` through a reference, which
+  is assigned last so a throwing call leaves it unchanged. `to_input()` writes into a caller-owned
+  float buffer, so the backend can later fill its input tensor without a copy. `nms()` takes its
+  vector by value (callers can move it in). `max_det == 0` returns no detections. OpenCV is a
+  PUBLIC dependency of the library because `cv::Mat` appears in `letterbox.hpp`.

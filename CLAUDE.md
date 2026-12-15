@@ -7,10 +7,9 @@ Goal: show ML + modern C++ + deployment engineering for CV/ML jobs in Germany. L
 ## How to work with me (the owner)
 - I am using this project to LEARN and must explain every line in interviews.
 - Plan first: propose design + file list, wait for my OK before writing code.
-- For core C++ pieces (NMS, letterbox/preprocessing, output decoding, IBackend, thread-safe queue)
-  I write the first version myself. Review my code, point out bugs and C++ best practices,
-  and explain why; do not silently rewrite it.
-- Boilerplate (CMake, CI, Dockerfiles, scripts, test scaffolding) you may write directly.
+- Since M3b (2026-12-15) Claude writes all code, including the core C++ pieces (NMS, letterbox,
+  decoding, IBackend, thread-safe queue). I am new to C++, so comment the non-obvious lines
+  (why, not what) and explain each piece in plain words when handing it over.
 - Keep changes small: one milestone step per session, ending with passing tests and a commit.
 - Record non-obvious decisions in docs/decisions.md.
 - Do not add Co-Authored-By trailers (or any AI attribution) to commits or PR descriptions.

@@ -73,11 +73,14 @@ endif()
 
 # ---- Library -----------------------------------------------------------------
 add_library(edge_inspect STATIC
+  cpp/src/letterbox.cpp
+  cpp/src/postprocess.cpp
   cpp/src/version.cpp
 )
 target_include_directories(edge_inspect PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/cpp/include)
 target_compile_features(edge_inspect PUBLIC cxx_std_17)
-target_link_libraries(edge_inspect PRIVATE edge_warnings)
+# OpenCV is PUBLIC: cv::Mat appears in the public header letterbox.hpp.
+target_link_libraries(edge_inspect PUBLIC opencv_core opencv_imgproc PRIVATE edge_warnings)
 target_compile_definitions(edge_inspect PRIVATE
   EDGE_INSPECT_VERSION="${PROJECT_VERSION}"
 )

@@ -5,6 +5,8 @@ add_executable(edge_inspect_tests
   golden.cpp
   golden_test.cpp
   headers_test.cpp
+  letterbox_test.cpp
+  postprocess_test.cpp
   version_test.cpp
   $<$<BOOL:${EDGE_WITH_ORT}>:ort_test.cpp>
 )
