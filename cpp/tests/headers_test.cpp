@@ -2,6 +2,7 @@
 #include "edge_inspect/backend.hpp"
 #include "edge_inspect/detector.hpp"
 #include "edge_inspect/letterbox.hpp"
+#include "edge_inspect/ort_backend.hpp"
 #include "edge_inspect/postprocess.hpp"
 #include "edge_inspect/version.hpp"
 

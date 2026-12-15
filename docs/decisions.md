@@ -275,3 +275,29 @@ Non-obvious choices, newest last. Format: date, decision, why.
   float buffer, so the backend can later fill its input tensor without a copy. `nms()` takes its
   vector by value (callers can move it in). `max_det == 0` returns no detections. OpenCV is a
   PUBLIC dependency of the library because `cv::Mat` appears in `letterbox.hpp`.
+
+## 2026-12-15 (M3c: backend interface and ONNX Runtime backend)
+
+- **`IBackend` only runs the network** (float NCHW batch in, raw output out). Letterbox, decode and
+  NMS are shared code outside it, so the M4 backends differ only in the runtime and the benchmark
+  compares like with like. Sizes are read from the model (`ModelShape`), not hard-coded.
+- **The ONNX Runtime backend is exposed through a factory** (`make_ort_backend`), and the library
+  links ONNX Runtime privately. Users of the library do not need its headers.
+- **No extra copies:** the input and output tensors wrap the caller's buffers. The output is a
+  reusable `std::vector<float>`, so repeated calls with the same batch size do not reallocate it.
+- **Session settings equal the Python runner's** (all graph optimizations, sequential execution,
+  optional intra-op thread count), so C++ and Python latencies are comparable.
+- **Signature checks at load time:** one float32 input `[N, C, H, W]`, one float32 output
+  `[N, K, A]`, only N may be dynamic. A wrong model fails when loaded, with its path in the message.
+- **CI tests use a generated model.** The trained model is never committed, so tests that need it
+  are skipped in CI. `cpp/tests/toy_model.cpp` writes a weightless one-node (Reshape) `.onnx` at
+  run time, which tests loading, batching and error handling on both platforms. Encoding the
+  protobuf by hand takes about 40 lines and avoids a protobuf/onnx dependency and a committed
+  `.onnx` file.
+- **Tolerances with the real model** (local, `EDGE_MODEL_PATH`): raw output 1e-3, boxes 1e-2 px,
+  scores 1e-4. ORT's kernels depend on the CPU's instruction set, so exact equality is not
+  guaranteed on other machines. On the machine that made the golden files, the largest raw
+  difference is below 1e-6.
+- **The tests do not use GoogleMock.** vcpkg's `gmock.dll` contains its own copy of GoogleTest. With
+  both DLLs linked on Windows, tests register in one copy while `gtest_main` runs the other, and
+  the executable reports no tests.

@@ -8,7 +8,6 @@ add_executable(edge_inspect_tests
   letterbox_test.cpp
   postprocess_test.cpp
   version_test.cpp
-  $<$<BOOL:${EDGE_WITH_ORT}>:ort_test.cpp>
 )
 target_link_libraries(edge_inspect_tests PRIVATE
   edge_inspect
@@ -19,6 +18,11 @@ target_link_libraries(edge_inspect_tests PRIVATE
   opencv_imgproc
   opencv_imgcodecs
 )
+if(EDGE_WITH_ORT)
+  target_sources(edge_inspect_tests PRIVATE ort_backend_test.cpp ort_test.cpp toy_model.cpp)
+  # ort_test.cpp calls ONNX Runtime directly; the library links it only privately.
+  target_link_libraries(edge_inspect_tests PRIVATE onnxruntime::onnxruntime)
+endif()
 target_compile_definitions(edge_inspect_tests PRIVATE
   EDGE_GOLDEN_DIR="${PROJECT_SOURCE_DIR}/tests/golden"
 )

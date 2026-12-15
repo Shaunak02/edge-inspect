@@ -85,8 +85,9 @@ target_compile_definitions(edge_inspect PRIVATE
   EDGE_INSPECT_VERSION="${PROJECT_VERSION}"
 )
 if(EDGE_WITH_ORT)
-  # The ORT backend sources (cpp/src/backends/) join this target in M3c.
-  target_link_libraries(edge_inspect PUBLIC onnxruntime::onnxruntime)
+  target_sources(edge_inspect PRIVATE cpp/src/backends/ort_backend.cpp)
+  # PRIVATE: our public headers do not include ONNX Runtime's.
+  target_link_libraries(edge_inspect PRIVATE onnxruntime::onnxruntime)
   target_compile_definitions(edge_inspect PUBLIC EDGE_WITH_ORT=1)
 endif()
 
