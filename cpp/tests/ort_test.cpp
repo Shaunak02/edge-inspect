@@ -38,8 +38,12 @@ TEST(OnnxRuntime, ModelMatchesIoContract) {
   EXPECT_EQ(std::string(session.GetInputNameAllocated(0, allocator).get()), "images");
   EXPECT_EQ(std::string(session.GetOutputNameAllocated(0, allocator).get()), "output0");
 
-  const auto input = session.GetInputTypeInfo(0).GetTensorTypeAndShapeInfo();
-  const auto output = session.GetOutputTypeInfo(0).GetTensorTypeAndShapeInfo();
+  // The TypeInfo objects must outlive the views below: GetTensorTypeAndShapeInfo() does not copy,
+  // and reading it from a temporary reads freed memory (it failed this way on Linux).
+  const Ort::TypeInfo input_type = session.GetInputTypeInfo(0);
+  const Ort::TypeInfo output_type = session.GetOutputTypeInfo(0);
+  const auto input = input_type.GetTensorTypeAndShapeInfo();
+  const auto output = output_type.GetTensorTypeAndShapeInfo();
   EXPECT_EQ(input.GetElementType(), ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT);
   EXPECT_EQ(output.GetElementType(), ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT);
   // -1: the dynamic batch dimension (docs/model_io.md, section 1).
