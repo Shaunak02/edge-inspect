@@ -51,4 +51,4 @@ configs/ benchmarks/results/ scripts/ docker/ docs/
 ## Milestones
 M0 repo+tooling | M1 data+training (Colab) | M2 ONNX export+parity | M3 C++ ORT engine (CPU) |
 M4 OpenVINO (local) + ORT CUDA/TensorRT (Colab) | M5 threaded pipeline+benchmark | M6 README, GIF, release v0.1
-Current milestone: M6 done (v0.1.0); open: CPU speed benchmark on mains power, GPU benchmark run on Colab
+Current milestone: M6 done (v0.1.0); open: GPU benchmark run on Colab (notebook 02)

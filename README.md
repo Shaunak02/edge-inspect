@@ -55,9 +55,37 @@ Split: test. mAP of the engine's own detections (conf 0.001, IoU 0.7, max 300 pe
 
 ### Speed
 
-_No speed results yet._
+Model: `IBackend::infer` alone, median and 95th percentile of single calls. Images/s: at batch 8. detect(): letterbox + model + NMS frame after frame. Pipeline: the same frames with the three stages on three threads. Spread: slowest against fastest round median (batch 1); above about 10 % the machine changed speed during the run.
+
+| Device | Backend | Precision | Model p50 ms | Model p95 ms | Images/s (batch 8) | detect() FPS | Pipeline FPS | Spread |
+|---|---|---|---|---|---|---|---|---|
+| Core i5-7300HQ | onnxruntime-cpu | FP32 | 9.42 | 11.98 | 115 | 89 | 91 | 3 % |
+| Core i5-7300HQ | onnxruntime-cpu | FP16 | 9.03 | 11.63 | 123 | 92 | 95 | 3 % |
+| Core i5-7300HQ | onnxruntime-cpu | INT8 | 19.34 | 29.85 | 64 | 46 | 46 | 3 % |
+| Core i5-7300HQ | onnxruntime-cpu | INT8 (uint8 act.) | 12.30 | 15.84 | 92 | 71 | 72 | 2 % |
+| Core i5-7300HQ | openvino-cpu | FP32 | 8.91 | 16.40 | 126 | 99 | 103 | 79 % |
+| Core i5-7300HQ | openvino-cpu | FP16 | 8.76 | 10.76 | 125 | 99 | 102 | 2 % |
+| Core i5-7300HQ | openvino-cpu | INT8 (uint8 act.) | 7.30 | 9.61 | 166 | 115 | 120 | 2 % |
 
 <!-- benchmark-tables:end -->
+
+What the laptop numbers show (5 alternating rounds on mains power,
+[bench_i5-7300HQ.json](benchmarks/results/bench_i5-7300HQ.json)):
+
+- **OpenVINO INT8 is the fastest CPU setup**: 7.3 ms per image, 1.2x faster than FP32 at batch 1
+  and 1.3x at batch 8, for 0.008 less test mAP50.
+- **INT8 is slower than FP32 in ONNX Runtime on this CPU** (19.3 ms symmetric, 12.3 ms with uint8
+  activations, against 9.4 ms). The i5-7300HQ has no VNNI instructions, so ONNX Runtime's int8
+  kernels gain little, and the quantize/dequantize steps of the QDQ model cost extra; signed int8
+  activations take its slowest path. The symmetric model exists for TensorRT.
+- **FP16 changes nothing on the CPU**: neither runtime computes in half precision on this processor.
+  The FP16 model is for the GPU.
+- **The pipeline adds 0-5 %**: the network takes about 85 % of a frame (letterbox 0.8 ms, NMS and
+  decode 0.03 ms), and the backends already use all four cores, so overlapping the stages has
+  little to hide. On a GPU, where the CPU is free during inference, the overlap matters more.
+- The OpenVINO FP32 row has a large spread because two of five batch-1 rounds were slow (15.6 and
+  13.8 ms against 8.7-8.9 ms); its median is unaffected. The same happened in one round each for
+  OpenVINO FP16 `detect()` and OpenVINO INT8 at batch 8.
 
 ### Training (Ultralytics validation)
 

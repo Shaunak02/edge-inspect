@@ -475,6 +475,12 @@ Non-obvious choices, newest last. Format: date, decision, why.
   during M4a without warning. Method: benchmarks/README.md.
 - **Google Benchmark for the code around the network** (`edge_inspect_micro_bench`): letterbox,
   input conversion, decode and NMS, at the inference and at the evaluation thresholds.
+- **Laptop speed (i5-7300HQ, mains power, 5 rounds).** Model alone at batch 1: ONNX Runtime FP32
+  9.4 ms, FP16 9.0, INT8 19.3, INT8 uint8 activations 12.3; OpenVINO FP32 8.9, FP16 8.8, INT8 7.3.
+  ONNX Runtime's INT8 is slower than FP32 here: without VNNI the int8 kernels gain little and the
+  QDQ conversions cost extra. OpenVINO fuses them and wins. The pipeline gains only 0-5 % over
+  `detect()` because the network is about 85 % of a frame and already uses all cores. A first run
+  with 3 rounds varied by up to 34 % between rounds and was not published.
 
 ## 2026-12-18 (M6: README, demo, release v0.1)
 
