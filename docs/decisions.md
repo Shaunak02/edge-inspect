@@ -475,3 +475,16 @@ Non-obvious choices, newest last. Format: date, decision, why.
   during M4a without warning. Method: benchmarks/README.md.
 - **Google Benchmark for the code around the network** (`edge_inspect_micro_bench`): letterbox,
   input conversion, decode and NMS, at the inference and at the evaluation thresholds.
+
+## 2026-12-18 (M6: README, demo, release v0.1)
+
+- **README tables are generated, not typed.** `python -m edge_inspect.report --write` fills the block
+  between the `benchmark-tables` markers from `benchmarks/results/*.json`, and a test fails when the
+  README no longer matches the files. So a published number always has a result file behind it.
+- **The demo GIF shows the program's text output, not pictures.** NEU-DET images may not be
+  republished (unclear licence), and an image with boxes drawn on it is still the image. The GIF is
+  rendered from the real stdout of `edge_inspect` (`scripts/make_demo_gif.py`), so it cannot show
+  anything the program did not print.
+- **No speed numbers measured on battery.** The laptop throttles on battery; such runs are not
+  published (benchmarks/README.md). The CPU speed results are added when measured on mains power.
+- **Version 0.1.0** in CMake, vcpkg.json and pyproject.toml; changes are listed in CHANGELOG.md.

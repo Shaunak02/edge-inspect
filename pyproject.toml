@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "edge-inspect"
-version = "0.0.1"
+version = "0.1.0"
 description = "Steel defect detection: training, ONNX export and evaluation tooling for edge-inspect"
 readme = "README.md"
 license = "AGPL-3.0-only"

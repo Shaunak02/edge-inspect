@@ -5,31 +5,64 @@
 
 Steel surface defect detection, from training to a multi-backend C++ inference engine.
 
-A YOLO detector trained on the NEU-DET steel defect dataset (6 classes: crazing, inclusion, patches,
-pitted surface, rolled-in scale, scratches) is exported to ONNX and served by a C++17 engine with
-interchangeable backends (ONNX Runtime, OpenVINO, TensorRT). The project publishes an
-accuracy/latency benchmark comparing a laptop CPU with a cloud GPU (T4).
+A YOLO11n detector trained on the NEU-DET steel defect dataset (6 classes: crazing, inclusion,
+patches, pitted surface, rolled-in scale, scratches) is exported to ONNX and served by a C++17
+engine with four interchangeable backends: ONNX Runtime and OpenVINO on the CPU, ONNX Runtime CUDA
+and TensorRT on an NVIDIA GPU, each in FP32, FP16 and INT8. The project measures accuracy and speed
+on a laptop CPU and a cloud GPU (T4).
 
-> Status: early development (M4: the C++ engine runs with ONNX Runtime and OpenVINO on the CPU and
-> with ONNX Runtime CUDA and TensorRT on an NVIDIA T4; INT8 is next).
+![The edge_inspect program on one test image per class](docs/images/demo.gif)
 
-## Milestones
+*The `edge_inspect` program on one test image per class (OpenVINO, laptop CPU). The demo is text
+only because the NEU-DET photos may not be republished.*
 
-| | Milestone | Status |
-|---|---|---|
-| M0 | Repository skeleton, build, tests, CI | done |
-| M1 | Data preparation and training (Colab) | done |
-| M2 | ONNX export and Python/ONNX parity check | done |
-| M3 | C++ inference engine with ONNX Runtime (CPU) | done |
-| M4 | OpenVINO (CPU) and ONNX Runtime CUDA / TensorRT FP16/INT8 (T4) | |
-| M5 | Threaded pipeline and benchmark | |
-| M6 | README, demo GIF, release v0.1 | |
+## Highlights
 
-## Results so far
+- **One engine, four backends, chosen by name at run time** behind a small `IBackend` interface.
+  Pre- and postprocessing are shared, so the backends are compared on equal terms.
+- **Checked at every step**: the Python reference pipeline against Ultralytics, the C++ engine
+  against golden files (identical letterbox canvas, same detections), every GPU backend against the
+  CPU (670 of 670 test detections matched), and the mAP of the engine's own output.
+- **FP16 and INT8 models** for TensorRT 11, which takes the precision from the model file. INT8 keeps
+  10 of 90 layers in FP32, chosen by a per-layer sensitivity analysis.
+- **Threaded pipeline**: preprocessing, inference and postprocessing on three threads with bounded
+  queues (back-pressure), results in input order, errors of any stage reach the caller.
+- **Benchmark tool** with alternating rounds that reveal thermal throttling, plus Google Benchmark
+  micro-benchmarks of the code around the network.
+- **Windows (MSVC) and Linux (GCC)** in CI with warnings as errors; the GPU part runs on Colab
+  through a notebook, and CI compiles it against NVIDIA's headers.
 
-NEU-DET, `imgsz=256`, Ultralytics 8.4.236. The model is chosen on the **val split** (270 images,
-652 boxes); the **test split** (270 images, 629 boxes) is reported once, for the chosen model and
-for reference. Per-class numbers and provenance: [benchmarks/results/](benchmarks/results/).
+## Results
+
+NEU-DET test split: 270 images, 629 boxes. The tables below are generated from
+[benchmarks/results/](benchmarks/results/) (method: [benchmarks/README.md](benchmarks/README.md)).
+
+<!-- benchmark-tables:start (python -m edge_inspect.report --write) -->
+
+### Accuracy
+
+Split: test. mAP of the engine's own detections (conf 0.001, IoU 0.7, max 300 per image), scored by `edge_inspect.metrics`.
+
+| Device | Backend | Precision | mAP50 | mAP50-95 |
+|---|---|---|---|---|
+| Core i5-7300HQ | onnxruntime-cpu | FP32 | 0.7759 | 0.4617 |
+| Core i5-7300HQ | onnxruntime-cpu | FP16 | 0.7750 | 0.4606 |
+| Core i5-7300HQ | onnxruntime-cpu | INT8 | 0.7737 | 0.4515 |
+| Core i5-7300HQ | onnxruntime-cpu | INT8 (uint8 act.) | 0.7725 | 0.4568 |
+| Core i5-7300HQ | openvino-cpu | FP32 | 0.7759 | 0.4617 |
+| Core i5-7300HQ | openvino-cpu | FP16 | 0.7748 | 0.4599 |
+| Core i5-7300HQ | openvino-cpu | INT8 (uint8 act.) | 0.7676 | 0.4562 |
+
+### Speed
+
+_No speed results yet._
+
+<!-- benchmark-tables:end -->
+
+### Training (Ultralytics validation)
+
+`imgsz=256`, Ultralytics 8.4.236. The model is chosen on the **val split** (270 images, 652
+boxes); the **test split** is reported once, for the chosen model and for reference.
 
 | Model | Params | val mAP50 | val mAP50-95 | test mAP50 | test mAP50-95 |
 |---|---|---|---|---|---|
@@ -38,8 +71,9 @@ for reference. Per-class numbers and provenance: [benchmarks/results/](benchmark
 
 YOLO11s is not meaningfully better on val (+0.002 mAP50) but needs 2.8x the CPU inference time, so
 **YOLO11n is the model deployed** in the C++ engine. The weakest classes are crazing and rolled-in
-scale (mAP50 about 0.4-0.55 on both splits). Val was run on a laptop CPU and test on a T4; re-running
-test on the CPU reproduces the T4 numbers exactly.
+scale (mAP50 about 0.4-0.55 on both splits). The engine's own detections score 0.7759 / 0.4617 on
+test: it clips boxes to the image and keeps one class per box, which `yolo val` does not
+(docs/decisions.md, M4c).
 
 ### ONNX export and parity
 
@@ -57,11 +91,29 @@ and checked by [benchmarks/results/parity_onnx.json](benchmarks/results/parity_o
 | Test mAP50 / mAP50-95, PyTorch vs ONNX | 0.7751 / 0.4609 vs 0.7751 / 0.4609 |
 | NumPy reference pipeline vs Ultralytics | 700/700 identical |
 
+### GPU detections against the CPU
+
+All 270 test images through the `edge_inspect` program on a Colab T4, compared with ONNX Runtime on
+the CPU ([gpu_backends_t4.json](benchmarks/results/gpu_backends_t4.json); TensorRT 11.5, ONNX
+Runtime 1.32, driver 580). A detection matches if it has the same class, IoU > 0.99 and a score
+within 1e-3.
+
+| Engine | Model | ms / image | Detections vs CPU |
+|---|---|---|---|
+| ONNX Runtime CPU (Colab, 2 vCPUs) | FP32 | 19.5 | reference (670) |
+| ONNX Runtime CUDA | FP32 | 3.7 | 670/670 matched, max score diff 4.3e-6 |
+| TensorRT | FP32 | 2.8 | 670/670 matched, max score diff 4.1e-6 |
+| TensorRT | FP16 | 3.1 | 670 paired, 3 extra, min IoU 0.70, max score diff 0.02 |
+
+The times are the median of one `detect()` call (preprocessing, model, NMS; batch 1, after 20
+warm-up images), a rough indication only; the speed tables above measure the model alone. FP16
+accuracy on the test split (ONNX Runtime CPU): mAP50 0.7750 against 0.7759 for FP32.
+
 ### Python CPU latency (model only)
 
 Intel Core i5-7300HQ (4 cores, 2017 laptop), Windows 10, mains power, batch 1, 288 x 288 input,
-50 warm-up and 500 timed runs. Inference only; pre- and postprocessing are timed in the C++
-pipeline (M5). Source: [latency_python_i5-7300HQ.json](benchmarks/results/latency_python_i5-7300HQ.json).
+50 warm-up and 500 timed runs. Source:
+[latency_python_i5-7300HQ.json](benchmarks/results/latency_python_i5-7300HQ.json).
 
 | Engine | Threads | p50 ms | p95 ms | p99 ms | FPS (mean) |
 |---|---|---|---|---|---|
@@ -74,33 +126,57 @@ ONNX Runtime is 2.5x faster than PyTorch at the median on 4 threads. The p99 tai
 desktop laptop with the "Balanced" power plan and other programs running, not an isolated
 benchmark machine.
 
-### C++ engine on a GPU (Colab T4)
+## How it works
 
-All 270 test images through the `edge_inspect` program, compared with ONNX Runtime on the CPU
-([notebooks/02_gpu_backends_colab.ipynb](notebooks/02_gpu_backends_colab.ipynb), source:
-[gpu_backends_t4.json](benchmarks/results/gpu_backends_t4.json)). Tesla T4, driver 580, TensorRT
-11.5, ONNX Runtime 1.32. A detection matches if it has the same class, IoU > 0.99 and a score within
-1e-3.
+```mermaid
+flowchart LR
+  img["image (any size,<br/>gray or BGR)"] --> lb["letterbox to 256<br/>+ 16 px border"]
+  lb --> inf["IBackend::infer<br/>ONNX Runtime / OpenVINO /<br/>ORT CUDA / TensorRT"]
+  inf --> dec["decode<br/>(score > conf)"]
+  dec --> nms["class-aware NMS"]
+  nms --> un["unletterbox<br/>boxes in image pixels"]
+```
 
-| Engine | Model | ms / image | Detections vs CPU |
-|---|---|---|---|
-| ONNX Runtime CPU (Colab, 2 vCPUs) | FP32 | 19.5 | reference (670) |
-| ONNX Runtime CUDA | FP32 | 3.7 | 670/670 matched, max score diff 4.3e-6 |
-| TensorRT | FP32 | 2.8 | 670/670 matched, max score diff 4.1e-6 |
-| TensorRT | FP16 | 3.1 | 670 paired, 3 extra, min IoU 0.70, max score diff 0.02 |
+The model contract (tensor layout, letterbox rounding, decode, NMS order, mapping back) is written
+down in [docs/model_io.md](docs/model_io.md). A NumPy reference implementation
+(`python/edge_inspect/reference.py`) produces golden files, and the C++ tests compare against them:
+the letterbox canvas must be identical pixel for pixel, the detections equal.
 
-The times are the median of one `detect()` call (preprocessing, model, NMS; batch 1, after 20
-warm-up images), a rough indication only. FP16 is not faster here, probably because the small
-model's GPU work is only part of the time; M5 measures the model alone. FP16 accuracy on the test
-split (ONNX Runtime CPU): mAP50 0.7742 against 0.7751 for FP32.
+The threaded pipeline (`edge_inspect/pipeline.hpp`) overlaps the three steps on a stream of frames:
+
+```mermaid
+flowchart LR
+  src["source()"] --> pre["preprocess thread"]
+  pre -- "bounded queue" --> infer["inference<br/>(calling thread,<br/>batches waiting frames)"]
+  infer -- "bounded queue" --> post["postprocess thread"]
+  post --> sink["sink(), in input order"]
+```
+
+A full queue makes the stage before it wait, so a fast stage cannot run ahead and fill the memory.
+The first exception of any stage closes all queues, stops the threads and is rethrown by `run()`.
+Design decisions with their measurements are in [docs/decisions.md](docs/decisions.md).
+
+### Repository layout
+
+| Path | Content |
+|---|---|
+| `cpp/include/edge_inspect/` | public headers: `Detector`, `IBackend`, `Pipeline`, `BoundedQueue`, letterbox, postprocessing |
+| `cpp/src/` | engine and backends (`backends/`), pipeline (`pipeline/`) |
+| `cpp/apps/` | `edge_inspect` (command line) and `edge_inspect_bench` |
+| `cpp/bench/` | Google Benchmark micro-benchmarks |
+| `cpp/tests/` | GoogleTest: golden files, backends, pipeline, queue |
+| `python/edge_inspect/` | data preparation, training evaluation, export, parity, FP16/INT8, mAP, reports |
+| `notebooks/` | Colab: training (01), GPU backends and benchmark (02) |
+| `benchmarks/` | result files and the benchmark method |
+| `docs/` | model contract, decisions, images |
 
 ## Build (C++)
 
 Requires CMake >= 3.24, Ninja, a C++17 compiler (MSVC 2022+ or GCC 11+) and
-[vcpkg](https://learn.microsoft.com/vcpkg/). C++ dependencies (OpenCV, GoogleTest, CLI11, spdlog,
-nlohmann-json) come from vcpkg in manifest mode: `vcpkg.json` lists them and pins all versions
-with `builtin-baseline`. The first configure builds them (OpenCV takes a while); later builds
-reuse vcpkg's binary cache. ONNX Runtime 1.32.0 is the official prebuilt release, downloaded
+[vcpkg](https://learn.microsoft.com/vcpkg/). C++ dependencies (OpenCV, GoogleTest, Google Benchmark,
+CLI11, spdlog, nlohmann-json) come from vcpkg in manifest mode: `vcpkg.json` lists them and pins all
+versions with `builtin-baseline`. The first configure builds them (OpenCV takes a while); later
+builds reuse vcpkg's binary cache. ONNX Runtime 1.32.0 is the official prebuilt release, downloaded
 and hash-checked by CMake into `third_party/` (or set `ONNXRUNTIME_ROOT` to an extracted copy).
 
 One-time vcpkg setup (any folder works; check out the commit from `vcpkg.json`):
@@ -122,8 +198,9 @@ ctest --preset linux-dev
 
 `-DEDGE_WITH_OPENVINO=ON` adds the OpenVINO backend (official 2026.5.1 release, also downloaded and
 hash-checked; about 240 MB, 1 GB extracted on Windows). `-DEDGE_THIRD_PARTY_DIR=<dir>` puts the
-downloads on another drive. `-DEDGE_WITH_ORT=OFF` builds without ONNX Runtime. Tests that need the exported model are
-skipped unless `EDGE_MODEL_PATH` points to `models/yolo11n.onnx`.
+downloads on another drive. `-DEDGE_WITH_ORT=OFF` builds without ONNX Runtime,
+`-DEDGE_BUILD_BENCHMARKS=OFF` without the benchmark programs. Tests that need the exported model
+are skipped unless `EDGE_MODEL_PATH` points to `models/yolo11n.onnx`.
 
 ### GPU backends (Linux, NVIDIA)
 
@@ -135,12 +212,12 @@ Two more backends need an NVIDIA GPU with driver 580 or newer (CUDA 13):
 | `-DEDGE_WITH_TENSORRT=ON` | `tensorrt` | TensorRT 11: `libnvinfer-dev` and `libnvonnxparsers-dev` from NVIDIA's apt repository, and the CUDA headers and runtime |
 
 [notebooks/02_gpu_backends_colab.ipynb](notebooks/02_gpu_backends_colab.ipynb) installs all of this
-on a Colab T4, runs the tests and compares every backend with the CPU. The GPU tests only run when
-`EDGE_TEST_GPU` is set.
+on a Colab T4, runs the tests, compares every backend with the CPU, measures mAP and runs the
+benchmark. The GPU tests only run when `EDGE_TEST_GPU` is set.
 
 TensorRT compiles the model for the GPU at start-up; `--engine-cache <dir>` keeps the result for the
-next start. For half precision, use an FP16 model:
-`python -m edge_inspect.fp16` writes `models/yolo11n.fp16.onnx`.
+next start. TensorRT 11 takes the precision from the model file: use `models/yolo11n.fp16.onnx`
+or `models/yolo11n.int8.onnx` (see Python below).
 
 ### Run it
 
@@ -149,14 +226,28 @@ build/linux-dev/bin/edge_inspect --model models/yolo11n.onnx photo.jpg
 ```
 
 This prints every defect (class, score, box) and saves a copy of the image with the boxes drawn to
-`out/`. `--backend openvino` selects the engine; `--help` lists all options. Use the `release`
-preset for speed: OpenVINO's debug libraries on Windows need over 10 s to load the model. The model file is not in
-the repository; the Python section below shows how to export it. In C++ code:
+`out/`. `--backend openvino` selects the engine, `--json FILE` writes all detections to a file;
+`--help` lists all options. Use the `release` preset for speed: OpenVINO's debug libraries on
+Windows need over 10 s to load the model. The model file is not in the repository; the Python
+section below shows how to export it. In C++ code:
 
 ```cpp
 edge_inspect::Detector detector(
     edge_inspect::make_backend("onnxruntime", "models/yolo11n.onnx"));
 for (const edge_inspect::Detection& d : detector.detect(image)) { /* d.box, d.score, d.class_id */ }
+
+// A stream of frames on three threads; results arrive in input order:
+edge_inspect::Pipeline pipeline(std::move(detector));
+pipeline.run(next_frame, [](edge_inspect::FrameResult&& r) { /* r.index, r.detections */ });
+```
+
+### Benchmark
+
+```sh
+build/release/bin/edge_inspect_bench --run onnxruntime=models/yolo11n.onnx \
+    --run openvino=models/yolo11n.onnx --batch 1,8 --rounds 3 --out bench.json \
+    data/neu_det/images/test/*.jpg
+build/release/bin/edge_inspect_micro_bench     # letterbox, decode, NMS
 ```
 
 ### Windows developer shell
@@ -187,9 +278,13 @@ pip install -e ".[dev,train,export]"
 python -m edge_inspect.evaluate --weights models/yolo11n.pt --model-name yolo11n --split val
 python -m edge_inspect.export --weights models/yolo11n.pt   # -> models/yolo11n.onnx, model.json
 python -m edge_inspect.parity    # -> benchmarks/results/parity_onnx.json
-python -m edge_inspect.fp16      # -> models/yolo11n.fp16.onnx (for TensorRT)
+python -m edge_inspect.fp16      # -> models/yolo11n.fp16.onnx
+python -m edge_inspect.int8      # -> models/yolo11n.int8.onnx (TensorRT, ONNX Runtime)
+python -m edge_inspect.int8 --asymmetric   # -> models/yolo11n.int8-asym.onnx (OpenVINO)
 python -m edge_inspect.golden    # -> tests/golden/ (reference data for the C++ tests)
 python -m edge_inspect.bench     # -> benchmarks/results/latency_python_<cpu>.json
+python -m edge_inspect.accuracy --run run.json --split test   # mAP of an edge_inspect --json run
+python -m edge_inspect.report --write   # README tables from benchmarks/results/
 ```
 
 `models/` and `data/` are gitignored: weights, exports and NEU-DET images are never committed.
@@ -206,6 +301,29 @@ python -m edge_inspect.data.prepare --src path/to/neu-det.zip --out data/neu_det
 ```
 
 The train/val/test split is fixed by the committed lists in `configs/splits/`.
+
+## Limitations
+
+- NEU-DET is small (1,800 gray 200 x 200 images, 6 classes). The model is not tested on other
+  steel surfaces or cameras.
+- OpenVINO 2026.5 runs the symmetric INT8 model wrongly; it gets its own INT8 file with uint8
+  activations (docs/decisions.md, M4c).
+- GPU numbers come from a shared cloud T4 (Colab), which varies between sessions.
+- There are no prebuilt binaries: build from source (above).
+
+## Milestones
+
+| | Milestone | Status |
+|---|---|---|
+| M0 | Repository skeleton, build, tests, CI | done |
+| M1 | Data preparation and training (Colab) | done |
+| M2 | ONNX export and Python/ONNX parity check | done |
+| M3 | C++ inference engine with ONNX Runtime (CPU) | done |
+| M4 | OpenVINO (CPU), ONNX Runtime CUDA and TensorRT (T4), FP16 and INT8 | done |
+| M5 | Threaded pipeline and benchmark | done |
+| M6 | README, demo GIF, release v0.1 | done |
+
+Changes per version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence
 
