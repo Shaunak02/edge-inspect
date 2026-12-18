@@ -52,6 +52,11 @@ Split: test. mAP of the engine's own detections (conf 0.001, IoU 0.7, max 300 pe
 | Core i5-7300HQ | openvino-cpu | FP32 | 0.7759 | 0.4617 |
 | Core i5-7300HQ | openvino-cpu | FP16 | 0.7748 | 0.4599 |
 | Core i5-7300HQ | openvino-cpu | INT8 (uint8 act.) | 0.7676 | 0.4562 |
+| Tesla T4 | onnxruntime-cuda | FP32 | 0.7759 | 0.4617 |
+| Tesla T4 | onnxruntime-cuda | FP16 | 0.7749 | 0.4604 |
+| Tesla T4 | tensorrt | FP32 | 0.7759 | 0.4617 |
+| Tesla T4 | tensorrt | FP16 | 0.7747 | 0.4598 |
+| Tesla T4 | tensorrt | INT8 | 0.7682 | 0.4526 |
 
 ### Speed
 
@@ -66,6 +71,11 @@ Model: `IBackend::infer` alone, median and 95th percentile of single calls. Imag
 | Core i5-7300HQ | openvino-cpu | FP32 | 8.91 | 16.40 | 126 | 99 | 103 | 79 % |
 | Core i5-7300HQ | openvino-cpu | FP16 | 8.76 | 10.76 | 125 | 99 | 102 | 2 % |
 | Core i5-7300HQ | openvino-cpu | INT8 (uint8 act.) | 7.30 | 9.61 | 166 | 115 | 120 | 2 % |
+| Tesla T4 | onnxruntime-cuda | FP32 | 2.99 | 4.72 | 871 | 254 | 211 | 31 % |
+| Tesla T4 | onnxruntime-cuda | FP16 | 4.21 | 5.70 | 1317 | 238 | 254 | 31 % |
+| Tesla T4 | tensorrt | FP32 | 2.04 | 2.09 | 1137 | 356 | 461 | 2 % |
+| Tesla T4 | tensorrt | FP16 | 1.54 | 2.14 | 2008 | 443 | 515 | 36 % |
+| Tesla T4 | tensorrt | INT8 | 2.64 | 3.88 | 1365 | 290 | 327 | 39 % |
 
 <!-- benchmark-tables:end -->
 
@@ -86,6 +96,26 @@ What the laptop numbers show (5 alternating rounds on mains power,
 - The OpenVINO FP32 row has a large spread because two of five batch-1 rounds were slow (15.6 and
   13.8 ms against 8.7-8.9 ms); its median is unaffected. The same happened in one round each for
   OpenVINO FP16 `detect()` and OpenVINO INT8 at batch 8.
+
+What the T4 numbers show (one Colab session, 3 rounds,
+[bench_t4.json](benchmarks/results/bench_t4.json)). Colab shares the machine, and four rows have
+one round of three that differs from the others, hence their spread; the points below hold in
+every round unless noted:
+
+- **TensorRT FP16 is the fastest**: 1.5 ms per image at batch 1, about 2000 images/s at batch 8,
+  for 0.001 less mAP50 than FP32. TensorRT is faster than ONNX Runtime CUDA in FP32 and FP16.
+- **TensorRT INT8 is slower than FP16** (2.6 ms against 1.5 ms). Probably because TensorRT 11 runs each
+  layer in the precision of the model file: the layers that stay unquantized run in FP32, and every
+  switch between int8 and FP32 costs a conversion, which for a small model at 288 x 288 outweighs
+  the int8 gain. An INT8 model with its other layers in FP16 would be the next thing to try.
+- **ONNX Runtime CUDA gains from FP16 only at batch 8** (1317 against 871 images/s). At batch 1
+  its median is slower than FP32 (4.2 against 3.0 ms; one round was the other way round).
+- **Batching pays on the GPU**: at batch 8 TensorRT FP16 processes an image in 0.5 ms instead of
+  1.5 ms; on the laptop CPU batching gains little.
+- **The pipeline matters more on the GPU**: letterboxing takes 1.0 ms on Colab's CPU, a third of a
+  TensorRT FP32 frame, and the pipeline hides it (356 to 461 FPS). With ONNX Runtime CUDA the pipeline
+  was slower than `detect()` in two of three rounds; with only two CPU cores, its own CPU work
+  probably competes with the preprocessing thread.
 
 ### Training (Ultralytics validation)
 
@@ -126,16 +156,18 @@ the CPU ([gpu_backends_t4.json](benchmarks/results/gpu_backends_t4.json); Tensor
 Runtime 1.32, driver 580). A detection matches if it has the same class, IoU > 0.99 and a score
 within 1e-3.
 
-| Engine | Model | ms / image | Detections vs CPU |
-|---|---|---|---|
-| ONNX Runtime CPU (Colab, 2 vCPUs) | FP32 | 19.5 | reference (670) |
-| ONNX Runtime CUDA | FP32 | 3.7 | 670/670 matched, max score diff 4.3e-6 |
-| TensorRT | FP32 | 2.8 | 670/670 matched, max score diff 4.1e-6 |
-| TensorRT | FP16 | 3.1 | 670 paired, 3 extra, min IoU 0.70, max score diff 0.02 |
+| Engine | Model | Detections vs CPU (670) |
+|---|---|---|
+| ONNX Runtime CUDA | FP32 | 670 matched, max score diff 4.3e-6 |
+| TensorRT | FP32 | 670 matched, max score diff 4.6e-6 |
+| ONNX Runtime CUDA | FP16 | 670 paired, 3 unpaired, min IoU 0.85, max score diff 0.016 |
+| TensorRT | FP16 | 670 paired, 4 unpaired, min IoU 0.70, max score diff 0.017 |
+| TensorRT | INT8 | 640 paired, 49 unpaired, min IoU 0.22, max score diff 0.27 |
 
-The times are the median of one `detect()` call (preprocessing, model, NMS; batch 1, after 20
-warm-up images), a rough indication only; the speed tables above measure the model alone. FP16
-accuracy on the test split (ONNX Runtime CPU): mAP50 0.7750 against 0.7759 for FP32.
+FP32 on the GPU gives the CPU's detections. FP16 and INT8 round, so scores move and detections near
+the 0.25 score threshold appear or disappear; INT8 moves scores by up to 0.27. Whether that matters
+is what the mAP in the accuracy table shows: 0.7747 (TensorRT FP16) and 0.7682 (TensorRT INT8)
+against 0.7759.
 
 ### Python CPU latency (model only)
 
@@ -336,7 +368,8 @@ The train/val/test split is fixed by the committed lists in `configs/splits/`.
   steel surfaces or cameras.
 - OpenVINO 2026.5 runs the symmetric INT8 model wrongly; it gets its own INT8 file with uint8
   activations (docs/decisions.md, M4c).
-- GPU numbers come from a shared cloud T4 (Colab), which varies between sessions.
+- GPU numbers come from a shared cloud T4 (Colab), which varies between sessions and rounds.
+- The INT8 model does not make TensorRT faster than FP16 on the T4 (see the T4 notes above).
 - There are no prebuilt binaries: build from source (above).
 
 ## Milestones

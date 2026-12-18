@@ -1,0 +1,177 @@
+{
+  "format_version": 1,
+  "device": "Tesla T4",
+  "split": "test",
+  "results": [
+    {
+      "engine": "onnxruntime-cuda",
+      "model": "yolo11n.onnx",
+      "images": 270,
+      "instances": 629,
+      "mAP50": 0.7759,
+      "mAP50-95": 0.4617,
+      "per_class": {
+        "crazing": {
+          "mAP50": 0.4701,
+          "mAP50-95": 0.1827
+        },
+        "inclusion": {
+          "mAP50": 0.8714,
+          "mAP50-95": 0.4731
+        },
+        "patches": {
+          "mAP50": 0.9184,
+          "mAP50-95": 0.623
+        },
+        "pitted_surface": {
+          "mAP50": 0.892,
+          "mAP50-95": 0.6171
+        },
+        "rolled-in_scale": {
+          "mAP50": 0.5311,
+          "mAP50-95": 0.2542
+        },
+        "scratches": {
+          "mAP50": 0.9724,
+          "mAP50-95": 0.6201
+        }
+      }
+    },
+    {
+      "engine": "onnxruntime-cuda",
+      "model": "yolo11n.fp16.onnx",
+      "images": 270,
+      "instances": 629,
+      "mAP50": 0.7749,
+      "mAP50-95": 0.4604,
+      "per_class": {
+        "crazing": {
+          "mAP50": 0.4691,
+          "mAP50-95": 0.1819
+        },
+        "inclusion": {
+          "mAP50": 0.8709,
+          "mAP50-95": 0.4725
+        },
+        "patches": {
+          "mAP50": 0.9181,
+          "mAP50-95": 0.6223
+        },
+        "pitted_surface": {
+          "mAP50": 0.8918,
+          "mAP50-95": 0.6161
+        },
+        "rolled-in_scale": {
+          "mAP50": 0.5283,
+          "mAP50-95": 0.2501
+        },
+        "scratches": {
+          "mAP50": 0.971,
+          "mAP50-95": 0.6194
+        }
+      }
+    },
+    {
+      "engine": "tensorrt",
+      "model": "yolo11n.onnx",
+      "images": 270,
+      "instances": 629,
+      "mAP50": 0.7759,
+      "mAP50-95": 0.4617,
+      "per_class": {
+        "crazing": {
+          "mAP50": 0.4701,
+          "mAP50-95": 0.1827
+        },
+        "inclusion": {
+          "mAP50": 0.8714,
+          "mAP50-95": 0.4731
+        },
+        "patches": {
+          "mAP50": 0.9184,
+          "mAP50-95": 0.623
+        },
+        "pitted_surface": {
+          "mAP50": 0.892,
+          "mAP50-95": 0.6171
+        },
+        "rolled-in_scale": {
+          "mAP50": 0.5311,
+          "mAP50-95": 0.2542
+        },
+        "scratches": {
+          "mAP50": 0.9724,
+          "mAP50-95": 0.6201
+        }
+      }
+    },
+    {
+      "engine": "tensorrt",
+      "model": "yolo11n.fp16.onnx",
+      "images": 270,
+      "instances": 629,
+      "mAP50": 0.7747,
+      "mAP50-95": 0.4598,
+      "per_class": {
+        "crazing": {
+          "mAP50": 0.4708,
+          "mAP50-95": 0.1834
+        },
+        "inclusion": {
+          "mAP50": 0.8678,
+          "mAP50-95": 0.4703
+        },
+        "patches": {
+          "mAP50": 0.918,
+          "mAP50-95": 0.6225
+        },
+        "pitted_surface": {
+          "mAP50": 0.8922,
+          "mAP50-95": 0.6131
+        },
+        "rolled-in_scale": {
+          "mAP50": 0.5281,
+          "mAP50-95": 0.2502
+        },
+        "scratches": {
+          "mAP50": 0.9715,
+          "mAP50-95": 0.6192
+        }
+      }
+    },
+    {
+      "engine": "tensorrt",
+      "model": "yolo11n.int8.onnx",
+      "images": 270,
+      "instances": 629,
+      "mAP50": 0.7682,
+      "mAP50-95": 0.4526,
+      "per_class": {
+        "crazing": {
+          "mAP50": 0.468,
+          "mAP50-95": 0.1737
+        },
+        "inclusion": {
+          "mAP50": 0.8702,
+          "mAP50-95": 0.4734
+        },
+        "patches": {
+          "mAP50": 0.9151,
+          "mAP50-95": 0.623
+        },
+        "pitted_surface": {
+          "mAP50": 0.8697,
+          "mAP50-95": 0.5838
+        },
+        "rolled-in_scale": {
+          "mAP50": 0.5264,
+          "mAP50-95": 0.251
+        },
+        "scratches": {
+          "mAP50": 0.9598,
+          "mAP50-95": 0.6104
+        }
+      }
+    }
+  ]
+}

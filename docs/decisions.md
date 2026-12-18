@@ -494,3 +494,10 @@ Non-obvious choices, newest last. Format: date, decision, why.
 - **No speed numbers measured on battery.** The laptop throttles on battery; such runs are not
   published (benchmarks/README.md). The CPU speed results are added when measured on mains power.
 - **Version 0.1.0** in CMake, vcpkg.json and pyproject.toml; changes are listed in CHANGELOG.md.
+- **T4 results (Colab, one session).** All six GPU runs work. mAP50: ONNX Runtime CUDA and TensorRT
+  FP32 0.7759 (as on the CPU), FP16 0.7749 / 0.7747, TensorRT INT8 0.7682. Model alone at batch 1:
+  TensorRT FP16 1.5 ms, FP32 2.0, INT8 2.6; ONNX Runtime CUDA FP32 3.0, FP16 4.2. INT8 is slower
+  than FP16, probably because TensorRT 11 runs the unquantized layers of the QDQ model in FP32 and
+  converts between precisions. Four of five T4 rows have one differing round of three (Colab is
+  shared); they are published with their spread, and the README draws only conclusions that hold
+  in every round or says so. Re-running costs a Colab session and would not remove the sharing.

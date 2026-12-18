@@ -1,5 +1,5 @@
 {
-  "commit": "ad8c304",
+  "commit": "d84ece4",
   "gpu": "Tesla T4",
   "driver": "580.82.07",
   "tensorrt": "11.5.0.63-1+cuda13.5",
@@ -11,12 +11,12 @@
       "backend": "onnxruntime-cpu",
       "model": "yolo11n.onnx",
       "reference": true,
-      "latency_ms": 19.46
+      "latency_ms": 26.93
     },
     {
       "backend": "onnxruntime-cuda",
       "model": "yolo11n.onnx",
-      "latency_ms": 3.67,
+      "latency_ms": 4.8,
       "matched": 670,
       "unmatched": 0,
       "unmatched_far_from_threshold": 0,
@@ -25,25 +25,47 @@
       "identical": true
     },
     {
+      "backend": "onnxruntime-cuda",
+      "model": "yolo11n.fp16.onnx",
+      "latency_ms": 4.35,
+      "matched": 670,
+      "unmatched": 3,
+      "unmatched_far_from_threshold": 1,
+      "min_iou": 0.852999,
+      "max_score_diff": 0.01592,
+      "identical": false
+    },
+    {
       "backend": "tensorrt",
       "model": "yolo11n.onnx",
-      "latency_ms": 2.8,
+      "latency_ms": 2.99,
       "matched": 670,
       "unmatched": 0,
       "unmatched_far_from_threshold": 0,
-      "min_iou": 0.999992,
-      "max_score_diff": 4.113e-06,
+      "min_iou": 0.999995,
+      "max_score_diff": 4.59e-06,
       "identical": true
     },
     {
       "backend": "tensorrt",
       "model": "yolo11n.fp16.onnx",
-      "latency_ms": 3.11,
+      "latency_ms": 2.76,
       "matched": 670,
-      "unmatched": 3,
-      "unmatched_far_from_threshold": 2,
-      "min_iou": 0.695765,
-      "max_score_diff": 0.02008,
+      "unmatched": 4,
+      "unmatched_far_from_threshold": 3,
+      "min_iou": 0.6957,
+      "max_score_diff": 0.0169,
+      "identical": false
+    },
+    {
+      "backend": "tensorrt",
+      "model": "yolo11n.int8.onnx",
+      "latency_ms": 4.92,
+      "matched": 640,
+      "unmatched": 49,
+      "unmatched_far_from_threshold": 46,
+      "min_iou": 0.222581,
+      "max_score_diff": 0.2746,
       "identical": false
     }
   ]
