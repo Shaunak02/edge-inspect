@@ -1,0 +1,245 @@
+{
+  "format_version": 1,
+  "device": "Core i5-7300HQ",
+  "split": "test",
+  "results": [
+    {
+      "engine": "onnxruntime-cpu",
+      "model": "yolo11n.onnx",
+      "images": 270,
+      "instances": 629,
+      "mAP50": 0.7759,
+      "mAP50-95": 0.4617,
+      "per_class": {
+        "crazing": {
+          "mAP50": 0.4701,
+          "mAP50-95": 0.1827
+        },
+        "inclusion": {
+          "mAP50": 0.8714,
+          "mAP50-95": 0.4731
+        },
+        "patches": {
+          "mAP50": 0.9184,
+          "mAP50-95": 0.623
+        },
+        "pitted_surface": {
+          "mAP50": 0.892,
+          "mAP50-95": 0.6171
+        },
+        "rolled-in_scale": {
+          "mAP50": 0.5311,
+          "mAP50-95": 0.2542
+        },
+        "scratches": {
+          "mAP50": 0.9724,
+          "mAP50-95": 0.6201
+        }
+      }
+    },
+    {
+      "engine": "onnxruntime-cpu",
+      "model": "yolo11n.fp16.onnx",
+      "images": 270,
+      "instances": 629,
+      "mAP50": 0.775,
+      "mAP50-95": 0.4606,
+      "per_class": {
+        "crazing": {
+          "mAP50": 0.4687,
+          "mAP50-95": 0.1822
+        },
+        "inclusion": {
+          "mAP50": 0.8713,
+          "mAP50-95": 0.4758
+        },
+        "patches": {
+          "mAP50": 0.918,
+          "mAP50-95": 0.6225
+        },
+        "pitted_surface": {
+          "mAP50": 0.892,
+          "mAP50-95": 0.6158
+        },
+        "rolled-in_scale": {
+          "mAP50": 0.5284,
+          "mAP50-95": 0.25
+        },
+        "scratches": {
+          "mAP50": 0.9713,
+          "mAP50-95": 0.6174
+        }
+      }
+    },
+    {
+      "engine": "onnxruntime-cpu",
+      "model": "yolo11n.int8.onnx",
+      "images": 270,
+      "instances": 629,
+      "mAP50": 0.7737,
+      "mAP50-95": 0.4515,
+      "per_class": {
+        "crazing": {
+          "mAP50": 0.4769,
+          "mAP50-95": 0.175
+        },
+        "inclusion": {
+          "mAP50": 0.8682,
+          "mAP50-95": 0.4699
+        },
+        "patches": {
+          "mAP50": 0.9181,
+          "mAP50-95": 0.6218
+        },
+        "pitted_surface": {
+          "mAP50": 0.8725,
+          "mAP50-95": 0.5826
+        },
+        "rolled-in_scale": {
+          "mAP50": 0.5434,
+          "mAP50-95": 0.255
+        },
+        "scratches": {
+          "mAP50": 0.963,
+          "mAP50-95": 0.605
+        }
+      }
+    },
+    {
+      "engine": "onnxruntime-cpu",
+      "model": "yolo11n.int8-asym.onnx",
+      "images": 270,
+      "instances": 629,
+      "mAP50": 0.7725,
+      "mAP50-95": 0.4568,
+      "per_class": {
+        "crazing": {
+          "mAP50": 0.457,
+          "mAP50-95": 0.1772
+        },
+        "inclusion": {
+          "mAP50": 0.8698,
+          "mAP50-95": 0.4772
+        },
+        "patches": {
+          "mAP50": 0.9145,
+          "mAP50-95": 0.6231
+        },
+        "pitted_surface": {
+          "mAP50": 0.8915,
+          "mAP50-95": 0.607
+        },
+        "rolled-in_scale": {
+          "mAP50": 0.5331,
+          "mAP50-95": 0.2442
+        },
+        "scratches": {
+          "mAP50": 0.969,
+          "mAP50-95": 0.6119
+        }
+      }
+    },
+    {
+      "engine": "openvino-cpu",
+      "model": "yolo11n.onnx",
+      "images": 270,
+      "instances": 629,
+      "mAP50": 0.7759,
+      "mAP50-95": 0.4617,
+      "per_class": {
+        "crazing": {
+          "mAP50": 0.4701,
+          "mAP50-95": 0.1827
+        },
+        "inclusion": {
+          "mAP50": 0.8714,
+          "mAP50-95": 0.4731
+        },
+        "patches": {
+          "mAP50": 0.9184,
+          "mAP50-95": 0.623
+        },
+        "pitted_surface": {
+          "mAP50": 0.892,
+          "mAP50-95": 0.6171
+        },
+        "rolled-in_scale": {
+          "mAP50": 0.5311,
+          "mAP50-95": 0.2542
+        },
+        "scratches": {
+          "mAP50": 0.9724,
+          "mAP50-95": 0.6201
+        }
+      }
+    },
+    {
+      "engine": "openvino-cpu",
+      "model": "yolo11n.fp16.onnx",
+      "images": 270,
+      "instances": 629,
+      "mAP50": 0.7748,
+      "mAP50-95": 0.4599,
+      "per_class": {
+        "crazing": {
+          "mAP50": 0.4677,
+          "mAP50-95": 0.1819
+        },
+        "inclusion": {
+          "mAP50": 0.8712,
+          "mAP50-95": 0.4726
+        },
+        "patches": {
+          "mAP50": 0.9179,
+          "mAP50-95": 0.6224
+        },
+        "pitted_surface": {
+          "mAP50": 0.892,
+          "mAP50-95": 0.6154
+        },
+        "rolled-in_scale": {
+          "mAP50": 0.5285,
+          "mAP50-95": 0.2496
+        },
+        "scratches": {
+          "mAP50": 0.9713,
+          "mAP50-95": 0.6177
+        }
+      }
+    },
+    {
+      "engine": "openvino-cpu",
+      "model": "yolo11n.int8-asym.onnx",
+      "images": 270,
+      "instances": 629,
+      "mAP50": 0.7676,
+      "mAP50-95": 0.4562,
+      "per_class": {
+        "crazing": {
+          "mAP50": 0.4575,
+          "mAP50-95": 0.1741
+        },
+        "inclusion": {
+          "mAP50": 0.867,
+          "mAP50-95": 0.4748
+        },
+        "patches": {
+          "mAP50": 0.9125,
+          "mAP50-95": 0.624
+        },
+        "pitted_surface": {
+          "mAP50": 0.8869,
+          "mAP50-95": 0.6066
+        },
+        "rolled-in_scale": {
+          "mAP50": 0.5175,
+          "mAP50-95": 0.2399
+        },
+        "scratches": {
+          "mAP50": 0.9641,
+          "mAP50-95": 0.6175
+        }
+      }
+    }
+  ]
+}

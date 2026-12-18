@@ -390,3 +390,59 @@ Non-obvious choices, newest last. Format: date, decision, why.
   casts for its float32 input and output. M5 measures the model alone before drawing conclusions.
 - **A test read freed memory and passed on Windows by luck:** `GetTensorTypeAndShapeInfo()` returns a
   view into an `Ort::TypeInfo`, and the test called it on a temporary. Only the Linux run showed it.
+
+## 2026-12-18 (M4c: INT8, and mAP of the engine's own output)
+
+- **mAP without Ultralytics (`edge_inspect.metrics`).** The C++ engine's detections and the FP16/INT8
+  files must be scored with the same metric as the M1 training results. The module re-implements
+  Ultralytics 8.4.236 (COCO-style greedy matching, 101-point AP); a test compares it with
+  Ultralytics' own functions on random data. Fed with detections made Ultralytics' way (several
+  classes per box, unclipped boxes), it reproduces `yolo val` exactly: test 0.7751 / 0.4609, val
+  0.7408 / 0.4083. The engine's own detections score 0.7759 / 0.4617 on test, because it clips boxes
+  to the image (0.0007 of the 0.0008) and keeps one class per box.
+- **INT8 is a QDQ model, written by ONNX Runtime's static quantization.** TensorRT 11 has no INT8
+  switch; it reads the precision from QuantizeLinear/DequantizeLinear pairs, as it reads FP16 from
+  the file. TensorRT also decides: symmetric scales (zero point 0), biases left in float32, and only
+  Conv and MatMul quantized.
+- **Calibration on 256 train images,** evenly spread over the sorted file list. Val and test are
+  never used for calibration.
+- **Layers kept in FP32, chosen in two steps.** First a sensitivity analysis on train images: each of
+  the 90 Conv/MatMul layers quantized alone, change of the raw output measured on 32 calibration
+  images. The first three blocks (fine detail at high resolution) and the DFL convolution change the
+  boxes most, one head convolution changes the class scores most. Then candidate sets were compared
+  on the val split (minmax calibration):
+
+  | Kept in FP32 | Layers | val mAP50 | val mAP50-95 |
+  |---|---|---|---|
+  | nothing | 0 | 0.7018 | 0.3630 |
+  | DFL | 1 | 0.7027 | 0.3745 |
+  | DFL, MatMuls | 3 | 0.7066 | 0.3804 |
+  | DFL, MatMuls, first three blocks | 9 | 0.7294 | 0.4013 |
+  | **same + class-score conv `cv3.1.2` (chosen)** | **10** | **0.7329** | **0.4034** |
+  | 15 most sensitive by score and by box | 21 | 0.7340 | 0.4067 |
+  | (FP32 model) | 90 | 0.7418 | 0.4087 |
+
+  Ten layers recover most of the loss; 21 gain another 0.001 mAP50 for twice as many FP32 layers.
+  Minmax and entropy calibration gave the same result; percentile (99.999) was 0.006 lower.
+- **The attention MatMuls stay FP32:** they multiply softmax probabilities, which are never negative,
+  so symmetric INT8 wastes half of its 256 levels on them.
+- **OpenVINO needs a second INT8 file.** OpenVINO 2026.5 runs the symmetric INT8 model wrongly
+  (test mAP50 0.012, while ONNX Runtime gets 0.774 from the same file). Quantizing one layer, or
+  only the head, is fine; quantizing either half of the layers between blocks 10 and 16 lowers mAP50
+  to 0.65 and 0.59 (on every third test image), both halves together collapse it: an error that accumulates, not one broken layer.
+  With uint8 activations and a zero point (`--asymmetric`, `yolo11n.int8-asym.onnx`) OpenVINO
+  gives test mAP50 0.768. The cause inside OpenVINO was not found. TensorRT accepts only the
+  symmetric form, hence two files.
+- **Test results (CPU, the engine's own output), reported once after the choices above:**
+
+  | Engine | Model | test mAP50 | test mAP50-95 |
+  |---|---|---|---|
+  | ONNX Runtime | FP32 | 0.7759 | 0.4617 |
+  | ONNX Runtime | FP16 | 0.7750 | 0.4606 |
+  | ONNX Runtime | INT8 | 0.7737 | 0.4515 |
+  | OpenVINO | FP32 | 0.7759 | 0.4617 |
+  | OpenVINO | FP16 | 0.7748 | 0.4599 |
+  | OpenVINO | INT8 (uint8 activations) | 0.7676 | 0.4562 |
+
+  INT8 costs 0.002 mAP50 and 0.010 mAP50-95 on ONNX Runtime: boxes get slightly less precise, the
+  defects are still found.
