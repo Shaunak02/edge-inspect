@@ -32,6 +32,14 @@ bool is_gpu(const std::string& backend) {
 // for. Use as: if (skip_gpu(GetParam())) GTEST_SKIP() << ...
 bool skip_gpu(const std::string& backend) { return is_gpu(backend) && !test::env("EDGE_TEST_GPU"); }
 
+// Options with only the thread count set. Not BackendOptions{n}: GCC warns (-Wextra) when an
+// aggregate initializer leaves out fields, and CI turns warnings into errors.
+BackendOptions with_threads(int threads) {
+  BackendOptions options;
+  options.threads = threads;
+  return options;
+}
+
 // ---- Generated model -----------------------------------------------------------------------
 
 class BackendToy : public ::testing::TestWithParam<std::string> {
@@ -70,7 +78,7 @@ TEST_P(BackendToy, ReportsNameAndShape) {
 
 TEST_P(BackendToy, RunsDifferentBatchSizesIntoReusedBuffer) {
   test::write_toy_model(path_);
-  const auto backend = make_backend(GetParam(), path_, BackendOptions{1});
+  const auto backend = make_backend(GetParam(), path_, with_threads(1));
   std::vector<float> output;
   for (const int batch : {1, 3, 2}) {
     std::vector<float> input(static_cast<std::size_t>(batch) * 48);
@@ -92,7 +100,7 @@ TEST_P(BackendToy, FixedBatchModelRejectsOtherBatchSizes) {
 
 TEST_P(BackendToy, RejectsInvalidArguments) {
   test::write_toy_model(path_);
-  EXPECT_THROW((void)make_backend(GetParam(), path_, BackendOptions{-1}), std::invalid_argument);
+  EXPECT_THROW((void)make_backend(GetParam(), path_, with_threads(-1)), std::invalid_argument);
   const auto backend = make_backend(GetParam(), path_);
   const std::vector<float> input(48);
   std::vector<float> output;
