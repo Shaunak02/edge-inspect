@@ -1,0 +1,50 @@
+{
+  "commit": "ad8c304",
+  "gpu": "Tesla T4",
+  "driver": "580.82.07",
+  "tensorrt": "11.5.0.63-1+cuda13.5",
+  "onnxruntime": "1.32.0 (gpu_cuda13)",
+  "images": 270,
+  "score_tol": 0.001,
+  "runs": [
+    {
+      "backend": "onnxruntime-cpu",
+      "model": "yolo11n.onnx",
+      "reference": true,
+      "latency_ms": 19.46
+    },
+    {
+      "backend": "onnxruntime-cuda",
+      "model": "yolo11n.onnx",
+      "latency_ms": 3.67,
+      "matched": 670,
+      "unmatched": 0,
+      "unmatched_far_from_threshold": 0,
+      "min_iou": 0.999996,
+      "max_score_diff": 4.262e-06,
+      "identical": true
+    },
+    {
+      "backend": "tensorrt",
+      "model": "yolo11n.onnx",
+      "latency_ms": 2.8,
+      "matched": 670,
+      "unmatched": 0,
+      "unmatched_far_from_threshold": 0,
+      "min_iou": 0.999992,
+      "max_score_diff": 4.113e-06,
+      "identical": true
+    },
+    {
+      "backend": "tensorrt",
+      "model": "yolo11n.fp16.onnx",
+      "latency_ms": 3.11,
+      "matched": 670,
+      "unmatched": 3,
+      "unmatched_far_from_threshold": 2,
+      "min_iou": 0.695765,
+      "max_score_diff": 0.02008,
+      "identical": false
+    }
+  ]
+}

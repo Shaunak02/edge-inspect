@@ -382,3 +382,11 @@ Non-obvious choices, newest last. Format: date, decision, why.
   matches ONNX Runtime for all 670 detections (largest score difference 3.1e-6).
 - **Colab has CUDA 12 and 13 libraries with the same file names.** The notebook installs the ones ONNX
   Runtime asks for into a separate folder and searches it first.
+- **First GPU run (Colab T4, `benchmarks/results/gpu_backends_t4.json`):** ONNX Runtime CUDA and
+  TensorRT FP32 match the CPU on all 670 test detections (largest score difference 4.3e-6, far
+  inside the chosen tolerances). TensorRT FP16 pairs all 670 and adds 3. Per image: CPU 19.5 ms,
+  ONNX Runtime CUDA 3.7 ms, TensorRT FP32 2.8 ms, FP16 3.1 ms. That FP16 is not faster is not
+  explained yet. The times include pre- and postprocessing on the CPU, and the FP16 model has extra
+  casts for its float32 input and output. M5 measures the model alone before drawing conclusions.
+- **A test read freed memory and passed on Windows by luck:** `GetTensorTypeAndShapeInfo()` returns a
+  view into an `Ort::TypeInfo`, and the test called it on a temporary. Only the Linux run showed it.

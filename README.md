@@ -10,8 +10,8 @@ pitted surface, rolled-in scale, scratches) is exported to ONNX and served by a 
 interchangeable backends (ONNX Runtime, OpenVINO, TensorRT). The project publishes an
 accuracy/latency benchmark comparing a laptop CPU with a cloud GPU (T4).
 
-> Status: early development (M4: the C++ engine runs on CPU with ONNX Runtime and OpenVINO; the GPU
-> backends are written but not yet measured).
+> Status: early development (M4: the C++ engine runs with ONNX Runtime and OpenVINO on the CPU and
+> with ONNX Runtime CUDA and TensorRT on an NVIDIA T4; INT8 is next).
 
 ## Milestones
 
@@ -73,6 +73,26 @@ pipeline (M5). Source: [latency_python_i5-7300HQ.json](benchmarks/results/latenc
 ONNX Runtime is 2.5x faster than PyTorch at the median on 4 threads. The p99 tails come from a
 desktop laptop with the "Balanced" power plan and other programs running, not an isolated
 benchmark machine.
+
+### C++ engine on a GPU (Colab T4)
+
+All 270 test images through the `edge_inspect` program, compared with ONNX Runtime on the CPU
+([notebooks/02_gpu_backends_colab.ipynb](notebooks/02_gpu_backends_colab.ipynb), source:
+[gpu_backends_t4.json](benchmarks/results/gpu_backends_t4.json)). Tesla T4, driver 580, TensorRT
+11.5, ONNX Runtime 1.32. A detection matches if it has the same class, IoU > 0.99 and a score within
+1e-3.
+
+| Engine | Model | ms / image | Detections vs CPU |
+|---|---|---|---|
+| ONNX Runtime CPU (Colab, 2 vCPUs) | FP32 | 19.5 | reference (670) |
+| ONNX Runtime CUDA | FP32 | 3.7 | 670/670 matched, max score diff 4.3e-6 |
+| TensorRT | FP32 | 2.8 | 670/670 matched, max score diff 4.1e-6 |
+| TensorRT | FP16 | 3.1 | 670 paired, 3 extra, min IoU 0.70, max score diff 0.02 |
+
+The times are the median of one `detect()` call (preprocessing, model, NMS; batch 1, after 20
+warm-up images), a rough indication only. FP16 is not faster here, probably because the small
+model's GPU work is only part of the time; M5 measures the model alone. FP16 accuracy on the test
+split (ONNX Runtime CPU): mAP50 0.7742 against 0.7751 for FP32.
 
 ## Build (C++)
 
