@@ -5,6 +5,7 @@
 #pragma once
 
 #include "edge_inspect/backend.hpp"
+#include "edge_inspect/letterbox.hpp"
 #include "edge_inspect/postprocess.hpp"
 
 #include <opencv2/core/mat.hpp>
@@ -30,9 +31,20 @@ class Detector {
 
   // Finds defects in an 8-bit BGR or gray image of any size. Boxes are in pixels of that image,
   // sorted by descending score. Not thread-safe: use one Detector per thread.
+  // Equivalent to preprocess, backend().infer and postprocess in a row.
   [[nodiscard]] std::vector<Detection> detect(const cv::Mat& image);
 
+  // The steps of detect() on their own, for the threaded Pipeline (pipeline.hpp). They only read
+  // the options and the model's shape, so they may run on other threads while the backend runs.
+  // preprocess: writes shape().input_size() floats to input and returns the letterbox geometry.
+  // postprocess: one image's raw output (shape().output_size() floats) -> detections.
+  [[nodiscard]] LetterboxInfo preprocess(const cv::Mat& image, float* input) const;
+  [[nodiscard]] std::vector<Detection> postprocess(const float* output,
+                                                   const LetterboxInfo& info) const;
+
   [[nodiscard]] const IBackend& backend() const noexcept { return *backend_; }
+  [[nodiscard]] IBackend& backend() noexcept { return *backend_; }
+  [[nodiscard]] const DetectorOptions& options() const noexcept { return options_; }
   [[nodiscard]] int num_classes() const noexcept { return backend_->shape().output_channels - 4; }
 
  private:

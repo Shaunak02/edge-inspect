@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(edge_inspect VERSION 0.0.1 LANGUAGES CXX)
+project(edge_inspect VERSION 0.1.0 LANGUAGES CXX)
 
 # ONNX Runtime, OpenVINO and TensorRT only ship 64-bit libraries. Fail early instead of at link time.
 # (Common cause on Windows: the default "Developer PowerShell" sets up the 32-bit x86 toolchain.)
@@ -18,6 +18,7 @@ option(EDGE_WITH_OPENVINO "Build the OpenVINO backend" OFF)
 option(EDGE_WITH_TENSORRT "Build the TensorRT backend" OFF)
 option(EDGE_BUILD_TESTS "Build the unit tests" ON)
 option(EDGE_BUILD_APPS "Build the command-line program (needs at least one backend)" ON)
+option(EDGE_BUILD_BENCHMARKS "Build the benchmark programs" ON)
 option(EDGE_ORT_DOWNLOAD "Download the pinned ONNX Runtime release if it is not found" ON)
 option(EDGE_OPENVINO_DOWNLOAD "Download the pinned OpenVINO release if it is not found" ON)
 set(EDGE_THIRD_PARTY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party" CACHE PATH
@@ -52,6 +53,7 @@ endif()
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
 find_package(OpenCV CONFIG REQUIRED COMPONENTS core imgproc imgcodecs)
+find_package(Threads REQUIRED)  # std::thread in the pipeline (-pthread on Linux)
 
 # ONNX Runtime: the official prebuilt release, the same version as the Python parity runs
 # (pyproject.toml [export] extra). See docs/decisions.md (M3a).
@@ -105,13 +107,15 @@ add_library(edge_inspect STATIC
   cpp/src/backends/signature.cpp
   cpp/src/detector.cpp
   cpp/src/letterbox.cpp
+  cpp/src/pipeline/pipeline.cpp
   cpp/src/postprocess.cpp
   cpp/src/version.cpp
 )
 target_include_directories(edge_inspect PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/cpp/include)
 target_compile_features(edge_inspect PUBLIC cxx_std_17)
 # OpenCV is PUBLIC: cv::Mat appears in the public header letterbox.hpp.
-target_link_libraries(edge_inspect PUBLIC opencv_core opencv_imgproc PRIVATE edge_warnings)
+target_link_libraries(edge_inspect PUBLIC opencv_core opencv_imgproc Threads::Threads
+  PRIVATE edge_warnings)
 target_compile_definitions(edge_inspect PRIVATE
   EDGE_INSPECT_VERSION="${PROJECT_VERSION}"
 )
@@ -199,4 +203,7 @@ if(EDGE_BUILD_TESTS)
 endif()
 if(EDGE_BUILD_APPS AND (EDGE_WITH_ORT OR EDGE_WITH_OPENVINO OR EDGE_WITH_TENSORRT))
   add_subdirectory(cpp/apps)
+endif()
+if(EDGE_BUILD_BENCHMARKS)
+  add_subdirectory(cpp/bench)  # micro-benchmarks; they need no backend
 endif()

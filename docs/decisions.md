@@ -446,3 +446,32 @@ Non-obvious choices, newest last. Format: date, decision, why.
 
   INT8 costs 0.002 mAP50 and 0.010 mAP50-95 on ONNX Runtime: boxes get slightly less precise, the
   defects are still found.
+
+## 2026-12-18 (M5: threaded pipeline and benchmark)
+
+- **Three stages, three threads, two bounded queues.** Preprocessing (source + letterbox), inference
+  and postprocessing (decode, NMS, unletterbox) run at the same time on different frames, so the
+  throughput is set by the slowest stage instead of the sum. One thread per stage plus FIFO queues
+  keeps the input order without sequence numbers or reordering.
+- **Inference runs on the thread that calls `run()`.** The backend is only ever used from the thread
+  that owns it; some runtimes (CUDA contexts) prefer that.
+- **Bounded queues give back-pressure.** A full queue makes the producer wait, so a fast stage cannot
+  fill the memory with frames. Capacity 4 by default: more frames in flight only add latency.
+- **Batching takes what is waiting and never waits for more** (`max_batch`). Waiting for a full batch
+  would add latency whenever frames arrive slowly.
+- **Errors stop everything and reach the caller.** The first exception of any stage is stored, every
+  queue is closed (waiting threads wake up and leave), the threads are joined, and `run()` rethrows
+  it. A guard joins the threads also when `run()` itself is left by an exception, because destroying
+  a joinable `std::thread` terminates the program.
+- **`Detector` exposes its steps** (`preprocess`, `postprocess`, `backend().infer`), so the pipeline and
+  `detect()` share one implementation. The steps only read the options and the model's shape, so
+  they may run on other threads while the backend runs.
+- **The pipeline tests need no timing.** A fake backend picks its output from the input image, so
+  the order of results is checked; batching is forced by holding the first inference until enough
+  frames wait, instead of by sleeping.
+- **Benchmark (`edge_inspect_bench`):** the model alone, `detect()` frame after frame, and the
+  pipeline, for every backend/model pair on images in memory. The pairs take turns in three rounds,
+  and the spread of the round medians is reported, because the laptop slowed from 10 to 16 ms
+  during M4a without warning. Method: benchmarks/README.md.
+- **Google Benchmark for the code around the network** (`edge_inspect_micro_bench`): letterbox,
+  input conversion, decode and NMS, at the inference and at the evaluation thresholds.

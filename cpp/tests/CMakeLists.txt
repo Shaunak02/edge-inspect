@@ -3,11 +3,13 @@ find_package(nlohmann_json CONFIG REQUIRED)
 
 add_executable(edge_inspect_tests
   backend_test.cpp
+  bounded_queue_test.cpp
   detector_test.cpp
   golden.cpp
   golden_test.cpp
   headers_test.cpp
   letterbox_test.cpp
+  pipeline_test.cpp
   postprocess_test.cpp
   toy_model.cpp
   version_test.cpp

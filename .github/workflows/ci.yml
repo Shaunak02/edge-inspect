@@ -158,6 +158,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends libopencv-dev
           cmake -S . -B build/gpu -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DEDGE_WARNINGS_AS_ERRORS=ON -DEDGE_BUILD_TESTS=OFF -DEDGE_BUILD_APPS=OFF \
+            -DEDGE_BUILD_BENCHMARKS=OFF \
             -DEDGE_ORT_CUDA=ON -DEDGE_WITH_TENSORRT=ON \
             -DTensorRT_INCLUDE_DIR="$inc" -DTensorRT_PARSER_INCLUDE_DIR="$inc" \
             -DTensorRT_LIBRARY="$PWD/stubs/libnvinfer.so" \

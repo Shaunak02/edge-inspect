@@ -31,13 +31,21 @@ Detector::Detector(std::unique_ptr<IBackend> backend, const DetectorOptions& opt
 }
 
 std::vector<Detection> Detector::detect(const cv::Mat& image) {
-  LetterboxInfo info;
-  to_input(letterbox(image, info), input_.data());
+  const LetterboxInfo info = preprocess(image, input_.data());
   backend_->infer(input_.data(), 1, output_);
+  return postprocess(output_.data(), info);
+}
+
+LetterboxInfo Detector::preprocess(const cv::Mat& image, float* input) const {
+  LetterboxInfo info;
+  to_input(letterbox(image, info), input);
+  return info;
+}
+
+std::vector<Detection> Detector::postprocess(const float* output, const LetterboxInfo& info) const {
   const ModelShape& s = backend_->shape();
-  std::vector<Detection> detections =
-      nms(decode(output_.data(), s.output_channels, s.anchors, options_.conf), options_.iou,
-          options_.max_det);
+  std::vector<Detection> detections = nms(
+      decode(output, s.output_channels, s.anchors, options_.conf), options_.iou, options_.max_det);
   unletterbox(detections, info);
   return detections;
 }
